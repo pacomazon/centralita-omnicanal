@@ -1,4 +1,4 @@
-// Consola unificada de la centralita: bandeja (WhatsApp, correo, llamadas) + softphone WebRTC.
+// Consola de SERVORA CALL CENTER: bandeja (WhatsApp, correo, llamadas) + softphone WebRTC.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -289,7 +289,7 @@ function startPhone() {
     display_name: state.session.agent.name,
     register: true,
     session_timers: false,
-    user_agent: "Centralita consola",
+    user_agent: "SERVORA CALL CENTER consola",
   });
   ua.on("connecting", () => setSipState("conectando…"));
   ua.on("disconnected", () => setSipState("sin conexión", "bad"));

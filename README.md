@@ -1,6 +1,6 @@
-# Centralita omnicanal
+# SERVORA CALL CENTER
 
-Plataforma multi-cliente de centralita virtual que une voz IP (troncal de Netelip), WhatsApp Business y, próximamente, email y chat web en una sola bandeja. Se despliega con Docker en el CPD propio y se vende como servicio.
+Plataforma multi-cliente de centralita virtual omnicanal que une voz IP (troncal de Netelip), WhatsApp (por QR o Cloud API) y correo en una sola bandeja. Se despliega con Docker en el CPD propio y se vende como servicio.
 
 Planteamiento de producto: ver el documento "Centralita virtual omnicanal con Netelip".
 
