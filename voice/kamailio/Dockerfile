@@ -1,6 +1,6 @@
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends kamailio kamailio-extra-modules kamailio-utils-modules \
+ && apt-get install -y --no-install-recommends kamailio kamailio-extra-modules kamailio-utils-modules netbase \
  && rm -rf /var/lib/apt/lists/*
 COPY kamailio.cfg.tpl entrypoint.sh /etc/kamailio/
 # Comprueba la sintaxis de la configuración en tiempo de build con valores de ejemplo.
