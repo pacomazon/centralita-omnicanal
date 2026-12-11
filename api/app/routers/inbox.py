@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..channels import email as email_channel
-from ..channels import whatsapp
+from ..channels import waweb, whatsapp
 from ..db import get_db
 from ..inbox import add_message, get_or_create_contact, open_conversation
 from ..models import Conversation, EmailAccount, Message, Tenant, WhatsAppAccount
@@ -69,8 +69,13 @@ def channels(tenant: Tenant = Depends(current_tenant), db: Session = Depends(get
     """Qué canales tiene conectados el cliente (la consola muestra u oculta acciones según esto)."""
     wa = db.scalar(select(WhatsAppAccount).where(WhatsAppAccount.tenant_id == tenant.id))
     mails = db.scalars(select(EmailAccount).where(EmailAccount.tenant_id == tenant.id)).all()
+    qr = waweb.session_for(db, tenant.id)
+    if qr is not None and qr.status == "connected":
+        wa_out = {"number": qr.phone, "via": "qr"}
+    else:
+        wa_out = None if wa is None else {"number": wa.display_number, "via": "cloud"}
     return {"voice": True,
-            "whatsapp": None if wa is None else {"number": wa.display_number},
+            "whatsapp": wa_out,
             "email": [{"address": m.address, "error": m.last_error} for m in mails]}
 
 
@@ -104,10 +109,17 @@ def reply(conv_id: int, data: ReplyIn, tenant: Tenant = Depends(current_tenant),
           db: Session = Depends(get_db)):
     conv = _conv(db, tenant, conv_id)
     if conv.channel == "whatsapp":
+        qr = waweb.session_for(db, tenant.id)
         account = db.scalar(select(WhatsAppAccount).where(WhatsAppAccount.tenant_id == tenant.id))
-        if account is None:
+        if qr is not None and qr.status == "connected":
+            try:
+                external_id = waweb.send_text(tenant, conv.contact.phone, data.body)
+            except waweb.WawebError as exc:
+                raise HTTPException(502, f"No se pudo enviar el WhatsApp: {exc}")
+        elif account is not None:
+            external_id = whatsapp.send_text(account, conv.contact.phone, data.body)
+        else:
             raise HTTPException(422, "El cliente no tiene WhatsApp conectado")
-        external_id = whatsapp.send_text(account, conv.contact.phone, data.body)
         msg = add_message(db, conv, "out", data.body, external_id)
     elif conv.channel == "email":
         try:

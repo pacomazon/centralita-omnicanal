@@ -96,6 +96,18 @@ el micrófono con https). Cada agente entra con **empresa** (slug del cliente), 
 Los buzones se revisan cada `EMAIL_POLL_SECONDS` (60 s) y con el botón «↻ Correo». Las integraciones
 pueden seguir usando la `api_key` del cliente en la cabecera `X-Api-Key`.
 
+## WhatsApp por QR
+
+El servicio `whatsapp-web` vincula el WhatsApp de cada cliente como un dispositivo más (igual que WhatsApp Web),
+sin alta en Meta. El administrador del cliente entra en la consola › Ajustes › WhatsApp › **Mostrar QR** y lo escanea
+desde WhatsApp › Dispositivos vinculados. Los mensajes (también los que se escriben desde el móvil) llegan a la bandeja
+y las respuestas de la consola salen por ese mismo número. Las sesiones se guardan en el volumen `sesiones-whatsapp`.
+
+Requiere `WAWEB_SECRET` en el entorno (cualquier cadena larga aleatoria). **No es la vía oficial**: WhatsApp puede
+bloquear números que usan clientes no oficiales. Sirve para pruebas y clientes pequeños; para vender a escala, la
+vía buena es la Cloud API de Meta (`/admin/tenants/{id}/whatsapp`). Si un cliente tiene las dos, se usa el QR
+mientras esté conectado.
+
 ## Estado
 
 Hecho en este esqueleto:

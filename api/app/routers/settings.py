@@ -1,4 +1,4 @@
-"""Ajustes de la empresa que hace su administrador desde la consola: Netelip y correo.
+"""Ajustes de la empresa que hace su administrador desde la consola: Netelip, WhatsApp por QR y correo.
 
 Las contraseñas solo se escriben: nunca se devuelven (la respuesta dice si hay una guardada).
 """
@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..channels import email as email_channel
+from ..channels import waweb
 from ..db import get_db
-from ..models import Agent, EmailAccount, NetelipTrunk
+from ..models import Agent, EmailAccount, NetelipTrunk, Tenant, WhatsAppWebSession
 from ..security import current_admin
 from .freeswitch import normalize_number
 
@@ -120,3 +121,40 @@ def put_email(data: EmailIn, admin: Agent = Depends(current_admin), db: Session 
         e.last_error = str(exc)[:1000]
         db.commit()
     return _email_out(e)
+
+
+def _waweb(fn, admin: Agent, db: Session) -> dict:
+    tenant = db.get(Tenant, admin.tenant_id)
+    try:
+        out = fn(tenant)
+    except waweb.WawebError as exc:
+        raise HTTPException(502, str(exc))
+    sess = waweb.session_for(db, tenant.id)
+    if sess is None:
+        sess = WhatsAppWebSession(tenant_id=tenant.id)
+        db.add(sess)
+    sess.status = out.get("status") or "none"
+    if out.get("phone"):
+        sess.phone = out["phone"]
+    db.commit()
+    return {"enabled": True, "status": sess.status, "qr": out.get("qr"), "phone": sess.phone}
+
+
+@router.get("/whatsapp-qr")
+def get_whatsapp_qr(admin: Agent = Depends(current_admin), db: Session = Depends(get_db)):
+    """Estado del WhatsApp vinculado por QR y, si está esperando, la imagen del QR (data URL)."""
+    if not waweb.enabled():
+        return {"enabled": False, "status": "none", "qr": None, "phone": None}
+    return _waweb(waweb.status, admin, db)
+
+
+@router.post("/whatsapp-qr")
+def start_whatsapp_qr(admin: Agent = Depends(current_admin), db: Session = Depends(get_db)):
+    """Arranca la vinculación: el conector genera un QR que se escanea desde WhatsApp > Dispositivos vinculados."""
+    return _waweb(waweb.start, admin, db)
+
+
+@router.delete("/whatsapp-qr")
+def logout_whatsapp_qr(admin: Agent = Depends(current_admin), db: Session = Depends(get_db)):
+    """Desvincula el WhatsApp (cierra la sesión en el móvil y borra las credenciales)."""
+    return _waweb(waweb.logout, admin, db)

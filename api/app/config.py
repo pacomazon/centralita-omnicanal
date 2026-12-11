@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     session_hours: int = 12
     # Cada cuántos segundos se revisan los buzones de correo (0 = desactivado).
     email_poll_seconds: int = 60
+    # Conector de WhatsApp por QR (WhatsApp Web). Vacío = desactivado.
+    waweb_url: str = ""
+    # Secreto compartido entre la API y el conector (cabecera X-Waweb-Secret).
+    waweb_secret: str = ""
 
 
 @lru_cache

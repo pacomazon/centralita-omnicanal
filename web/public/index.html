@@ -160,8 +160,16 @@
     </form>
 
     <section id="waBlock" class="settings-block">
-      <h3>WhatsApp</h3>
-      <p class="muted small" id="waInfo">Próximamente: conexión del número.</p>
+      <h3>WhatsApp · vincular por QR</h3>
+      <p class="muted small">En el móvil de la empresa: WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo,
+        y escanea el código. Los mensajes llegan a la bandeja y se responden desde aquí.</p>
+      <p class="muted small warn">No es la vía oficial de WhatsApp: úsalo para pruebas o volúmenes pequeños.
+        WhatsApp puede bloquear números que envían mucho o a desconocidos.</p>
+      <img id="waQr" alt="Código QR de WhatsApp" hidden>
+      <div class="row"><span id="waStatus" class="pill"></span><span class="spacer"></span>
+        <button id="waLogout" class="ghost" type="button" hidden>Desvincular</button>
+        <button id="waStart" class="primary" type="button">Mostrar QR</button></div>
+      <p id="waMsg" class="error"></p>
     </section>
   </div>
 </dialog>

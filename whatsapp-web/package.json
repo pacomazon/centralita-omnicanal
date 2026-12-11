@@ -1,0 +1,15 @@
+{
+  "name": "centralita-whatsapp-web",
+  "private": true,
+  "type": "module",
+  "description": "Conexión de WhatsApp por QR (WhatsApp Web) para la centralita: una sesión por cliente",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "baileys": "7.2.1",
+    "pino": "^9.6.0",
+    "qrcode": "1.5.4"
+  }
+}

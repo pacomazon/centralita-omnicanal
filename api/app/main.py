@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from .channels import email, whatsapp
+from .channels import email, waweb, whatsapp
 from .config import get_settings
 from .db import Base, SessionLocal, engine
 from .routers import admin, auth, freeswitch, inbox, settings
@@ -46,4 +46,5 @@ app.include_router(admin.router)
 app.include_router(inbox.router)
 app.include_router(settings.router)
 app.include_router(whatsapp.router)
+app.include_router(waweb.router)
 app.include_router(freeswitch.router)

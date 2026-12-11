@@ -36,6 +36,8 @@ services:
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       SECRET_KEY: ${SECRET_KEY:-}
       EMAIL_POLL_SECONDS: ${EMAIL_POLL_SECONDS:-60}
+      WAWEB_URL: http://whatsapp-web:3000
+      WAWEB_SECRET: ${WAWEB_SECRET:?Falta WAWEB_SECRET}
       OUTBOUND_SIP_PROXY: 127.0.0.1:5060
     # Solo en local: FreeSWITCH (red del host) consulta aquí su configuración.
     ports:
@@ -57,6 +59,17 @@ services:
     extra_hosts:
       # FreeSWITCH (red del host) publica el WebSocket SIP en la IP interna del servidor
       - "freeswitch-host:${LOCAL_IP:?Falta LOCAL_IP}"
+    networks: [interna]
+
+  # WhatsApp vinculado por QR (WhatsApp Web). Solo se habla con él desde la red interna.
+  whatsapp-web:
+    image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-whatsapp-web:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      WAWEB_SECRET: ${WAWEB_SECRET:?Falta WAWEB_SECRET}
+    volumes:
+      - sesiones-whatsapp:/data
     networks: [interna]
 
   freeswitch:
@@ -123,6 +136,7 @@ volumes:
   pgdata:
   grabaciones:
   certificados-web:
+  sesiones-whatsapp:
 
 networks:
   interna:

@@ -157,3 +157,14 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class WhatsAppWebSession(Base):
+    """WhatsApp vinculado por QR (WhatsApp Web) de un cliente. El conector usa el slug del cliente como id."""
+
+    __tablename__ = "whatsapp_web_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="none")  # none | qr | connected | logged_out ...
+    phone: Mapped[str | None] = mapped_column(String(20))
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)

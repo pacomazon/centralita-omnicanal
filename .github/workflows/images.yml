@@ -37,6 +37,8 @@ jobs:
             context: voice/kamailio
           - name: freeswitch
             context: voice/freeswitch
+          - name: whatsapp-web
+            context: whatsapp-web
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

@@ -158,4 +158,4 @@ def test_call_log_joins_contact_timeline(client, tenant):
 
 def test_channels(client, tenant):
     r = client.get("/channels", headers={"X-Api-Key": tenant["api_key"]}).json()
-    assert r["voice"] is True and r["whatsapp"] == {"number": "34600000001"} and r["email"] == []
+    assert r["voice"] is True and r["whatsapp"] == {"number": "34600000001", "via": "cloud"} and r["email"] == []

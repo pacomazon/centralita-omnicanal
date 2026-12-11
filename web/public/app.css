@@ -95,3 +95,5 @@ dialog .card { width: min(560px, 94vw); }
 label.check { display: flex; gap: 6px; align-items: center; color: var(--ink); }
 label.check input { width: auto; }
 .pill:empty { display: none; }
+#waQr { width: 240px; height: 240px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 8px; }
+.warn { color: #8a5a00; }

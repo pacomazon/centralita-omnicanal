@@ -452,17 +452,26 @@ const NETELIP_STATES = {
 
 function setPill(el, text, kind) { el.textContent = text || ""; el.className = `pill ${kind || ""}`; }
 
+function showNetelipStatus(n) {
+  if (!n) return setPill($("netelipStatus"), "Sin configurar");
+  const [txt, kind] = NETELIP_STATES[n.status] || [n.status || "", ""];
+  setPill($("netelipStatus"), n.active ? `Estado: ${txt}` : "Desactivada", n.active ? kind : "");
+}
+
+// Refresco periódico solo de los estados (no toca lo que se esté escribiendo en los formularios).
+async function refreshSettingsStatus() {
+  showNetelipStatus(await api("/settings/netelip"));
+  await loadWhatsAppQr();
+}
+
 async function loadSettings() {
   const [n, e] = await Promise.all([api("/settings/netelip"), api("/settings/email")]);
   const nf = $("netelipForm");
   if (n) {
     nf.username.value = n.username; nf.host.value = n.host; nf.caller_id.value = n.caller_id || "";
     nf.active.checked = n.active;
-    const [txt, kind] = NETELIP_STATES[n.status] || [n.status || "", ""];
-    setPill($("netelipStatus"), n.active ? `Estado: ${txt}` : "Desactivada", n.active ? kind : "");
-  } else {
-    setPill($("netelipStatus"), "Sin configurar");
   }
+  showNetelipStatus(n);
   nf.password.required = !n?.has_password;
   const ef = $("emailForm");
   if (e) {
@@ -473,15 +482,55 @@ async function loadSettings() {
     setPill($("emailStatus"), "Sin configurar");
   }
   ef.password.required = !e?.has_password;
+  await loadWhatsAppQr();
 }
+
+const WA_STATES = {
+  connected: ["Conectado", "ok"], qr: ["Esperando a que escanees el QR", ""], starting: ["Arrancando…", ""],
+  reconnecting: ["Reconectando…", ""], logged_out: ["Desvinculado desde el móvil", "bad"],
+  closed: ["Desconectado", "bad"], none: ["Sin vincular", ""],
+};
+
+function showWhatsAppQr(w) {
+  const [txt, kind] = WA_STATES[w.status] || [w.status, ""];
+  setPill($("waStatus"), w.status === "connected" && w.phone ? `${txt}: +${w.phone}` : txt, kind);
+  $("waQr").hidden = !w.qr;
+  if (w.qr) $("waQr").src = w.qr;
+  $("waStart").hidden = ["connected", "qr", "starting", "reconnecting"].includes(w.status);
+  $("waLogout").hidden = w.status === "none";
+}
+
+async function loadWhatsAppQr() {
+  const w = await api("/settings/whatsapp-qr");
+  if (!w.enabled) {
+    setPill($("waStatus"), "El conector de WhatsApp por QR no está instalado en el servidor");
+    $("waStart").hidden = true; $("waLogout").hidden = true; $("waQr").hidden = true;
+    return;
+  }
+  showWhatsAppQr(w);
+}
+
+$("waStart").addEventListener("click", async () => {
+  $("waMsg").textContent = "";
+  $("waStart").disabled = true;
+  try { showWhatsAppQr(await api("/settings/whatsapp-qr", { method: "POST" })); }
+  catch (err) { $("waMsg").textContent = err.message; }
+  finally { $("waStart").disabled = false; }
+});
+
+$("waLogout").addEventListener("click", async () => {
+  $("waMsg").textContent = "";
+  try { showWhatsAppQr(await api("/settings/whatsapp-qr", { method: "DELETE" })); }
+  catch (err) { $("waMsg").textContent = err.message; }
+});
 
 let settingsTimer = null;
 $("openSettings").addEventListener("click", async () => {
-  $("netelipMsg").textContent = ""; $("emailMsg").textContent = "";
+  $("netelipMsg").textContent = ""; $("emailMsg").textContent = ""; $("waMsg").textContent = "";
   $("settingsDialog").showModal();
   try { await loadSettings(); } catch (err) { $("netelipMsg").textContent = err.message; }
   clearInterval(settingsTimer);
-  settingsTimer = setInterval(() => { if ($("settingsDialog").open) loadSettings().catch(() => {}); }, 5000);
+  settingsTimer = setInterval(() => { if ($("settingsDialog").open) refreshSettingsStatus().catch(() => {}); }, 4000);
 });
 $("closeSettings").addEventListener("click", () => { $("settingsDialog").close(); clearInterval(settingsTimer); });
 
