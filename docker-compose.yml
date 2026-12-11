@@ -24,7 +24,7 @@ services:
     networks: [interna]
 
   api:
-    image: ghcr.io/pacomazon/centralita-api:${IMAGE_TAG:-main}
+    image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-api:${IMAGE_TAG:-main}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -41,7 +41,7 @@ services:
     networks: [interna]
 
   web:
-    image: ghcr.io/pacomazon/centralita-web:${IMAGE_TAG:-main}
+    image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-web:${IMAGE_TAG:-main}
     restart: unless-stopped
     depends_on: [api]
     ports:
@@ -51,7 +51,7 @@ services:
     networks: [interna]
 
   freeswitch:
-    image: ghcr.io/pacomazon/centralita-freeswitch:${IMAGE_TAG:-main}
+    image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-freeswitch:${IMAGE_TAG:-main}
     restart: unless-stopped
     network_mode: host
     cap_add: [SYS_NICE]
@@ -64,7 +64,7 @@ services:
       - grabaciones:/var/lib/freeswitch/recordings
 
   kamailio:
-    image: ghcr.io/pacomazon/centralita-kamailio:${IMAGE_TAG:-main}
+    image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-kamailio:${IMAGE_TAG:-main}
     restart: unless-stopped
     network_mode: host
     depends_on: [freeswitch, rtpengine]

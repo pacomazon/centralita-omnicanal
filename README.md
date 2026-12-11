@@ -36,7 +36,7 @@ Planteamiento de producto: ver el documento "Centralita virtual omnicanal con Ne
 
 ## Desplegar en Portainer
 
-1. Las imágenes se publican solas en GHCR (`ghcr.io/pacomazon/centralita-*`) al hacer push a `main` (workflow *Tests e imágenes*).
+1. Las imágenes se publican solas en GHCR (también se pueden construir en el propio servidor y usar `IMAGE_REGISTRY=` vacío con `IMAGE_TAG=local`) (`ghcr.io/pacomazon/centralita-*`) al hacer push a `main` (workflow *Tests e imágenes*).
 2. En Portainer, *Registries*: añadir `ghcr.io` con un usuario de GitHub y un token con permiso `read:packages`.
 3. *Stacks > Add stack > Repository*: URL de este repositorio, referencia `refs/heads/main`, fichero `docker-compose.yml`, con autenticación (token con acceso al repositorio).
 4. Pegar las variables de `.env.example` con los valores reales y desplegar.
