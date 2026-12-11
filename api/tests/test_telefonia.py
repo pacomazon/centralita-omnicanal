@@ -105,6 +105,13 @@ def test_phone_settings_and_dialplan(client, tenant):
     assert t["settings"]["noanswer_action"] == "voicemail" and t["settings"]["open_now"] is True
     assert [n["number"] for n in t["numbers"]] == ["34910000001"]
 
+    # Nombre de la agenda en el identificador de llamada
+    client.post("/contacts", json={"name": "Lucía Martín", "phone": "611223344"}, headers=auth)
+    named = client.post("/freeswitch/xml", data={"section": "dialplan", "Hunt-Context": "public",
+                                                 "Hunt-Destination-Number": "910000001",
+                                                 "Caller-Caller-ID-Number": "+34611223344"}).text
+    assert 'effective_caller_id_name=Lucía Martín' in named
+
     # Normal: bienvenida, suenan todos y, si nadie contesta, contestador
     assert client.put("/telephony/prompts/bienvenida", content=_wav(), headers=auth).json()["seconds"] == 1.0
     assert client.put("/telephony/prompts/bienvenida", content=b"no", headers=auth).status_code == 422

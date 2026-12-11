@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from .. import voz
-from ..models import Agent, NetelipTrunk, PhoneNumber, PhoneSettings, Tenant
+from ..models import Agent, Contact, NetelipTrunk, PhoneNumber, PhoneSettings, Tenant
 
 router = APIRouter(prefix="/freeswitch", tags=["freeswitch"])
 
@@ -205,7 +205,7 @@ def extension_actions(db: Session, tenant: Tenant, agent: Agent, timeout: int,
     return acts + (fallback or [])
 
 
-def inbound(db: Session, destination: str) -> str:
+def inbound(db: Session, destination: str, caller: str = "") -> str:
     if destination.startswith("gw-"):  # entra por la cuenta de Netelip registrada de un cliente
         tenant = db.scalar(select(Tenant).where(Tenant.slug == destination[3:]))
         if tenant is None:
@@ -222,6 +222,14 @@ def inbound(db: Session, destination: str) -> str:
     ps = phone_settings(db, tenant)
     head = [("set", f"domain_name={tenant.slug}"), ("set", f"tenant_id={tenant.id}"),
             ("set", "hangup_after_bridge=true"), ("set", "continue_on_fail=true")]
+    # Nombre de la agenda: lo ven la consola y los teléfonos antes de descolgar
+    who = normalize_number(caller)
+    if who:
+        contact = db.scalar(select(Contact).where(Contact.tenant_id == tenant.id, Contact.phone == who))
+        if contact is not None and contact.name:
+            name = re.sub(r"[^\w .,'()-]", "", contact.name)[:60].strip()
+            if name:
+                head.append(("set", f"effective_caller_id_name={name}"))
 
     if ps.forward_all and ps.forward_all_number:  # desvío de todas las llamadas
         ext = external_actions(db, tenant, ps.forward_all_number)
@@ -293,7 +301,7 @@ async def xml_curl(request: Request, db: Session = Depends(get_db)):
         context = str(form.get("Hunt-Context") or form.get("Caller-Context") or "")
         destination = str(form.get("Hunt-Destination-Number") or form.get("Caller-Destination-Number") or "")
         if context == "public":
-            return _xml(inbound(db, destination))
+            return _xml(inbound(db, destination, str(form.get("Caller-Caller-ID-Number") or "")))
         return _xml(outbound(db, context, destination))
     return _xml(NOT_FOUND)
 
