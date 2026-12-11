@@ -45,6 +45,28 @@ async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
+const AV_COLORS = ["#4f46e5", "#0891b2", "#7c3aed", "#0d9488", "#db2777", "#ea580c", "#2563eb", "#16a34a"];
+function initials(name) {
+  const w = String(name || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "#";
+  return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+}
+function avatarColor(key) {
+  let h = 0; for (const ch of String(key)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return AV_COLORS[h % AV_COLORS.length];
+}
+const PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+function avatarInner(name) { return /\p{L}/u.test(String(name || "")) ? esc(initials(name)) : PERSON; }
+function setAvatar(el, name, key) {
+  el.innerHTML = avatarInner(name);
+  el.style.background = avatarColor(key ?? name);
+}
+const CH_ICON = {
+  whatsapp: '<svg viewBox="0 0 24 24"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg>',
+  email: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  voice: '<svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
+};
+
 function contactLabel(c) {
   return c.name || c.phone || c.email || "Sin nombre";
 }
@@ -91,6 +113,8 @@ async function start() {
   }
   const s = state.session;
   $("who").textContent = `${s.agent.name} · ext. ${s.agent.extension} · ${s.tenant.name}`;
+  setAvatar($("meAvatar"), s.agent.name, "me");
+  $("meAvatar").title = $("who").textContent;
   $("openSettings").hidden = s.agent.role !== "admin";
   $("login").hidden = true;
   $("app").hidden = false;
@@ -105,6 +129,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   state.channel = b.dataset.channel;
   loadConversations();
 }));
+$("search").addEventListener("input", () => renderList());
 $("statusFilter").addEventListener("change", (e) => { state.status = e.target.value; loadConversations(); });
 
 async function loadConversations() {
@@ -119,18 +144,28 @@ async function loadConversations() {
 
 function renderList() {
   const ul = $("convList");
-  if (!state.convs.length) {
-    ul.innerHTML = `<li class="empty-list">No hay conversaciones${state.channel ? " en este canal" : ""}.</li>`;
-    return;
-  }
-  ul.innerHTML = state.convs.map((c) => {
+  const q = $("search").value.trim().toLowerCase();
+  const rows = state.convs.map((c) => {
     const last = c.last;
     const prev = last ? (last.subject && c.channel === "email" ? `${last.subject} — ${last.body}` : last.body) : "";
+    return { c, prev, name: contactLabel(c.contact) };
+  }).filter((r) => !q || `${r.name} ${r.prev} ${r.c.contact?.phone || ""} ${r.c.contact?.email || ""}`.toLowerCase().includes(q));
+  $("convCount").textContent = rows.length ? `${rows.length} conversaci${rows.length === 1 ? "ón" : "ones"}` : "";
+  if (!rows.length) {
+    ul.innerHTML = `<li class="empty-list">${q ? "Nada coincide con la búsqueda." : `No hay conversaciones${state.channel ? " en este canal" : ""}.`}</li>`;
+    return;
+  }
+  ul.innerHTML = rows.map(({ c, prev, name }) => {
+    const last = c.last;
+    const key = c.contact?.id ?? name;
     return `<li data-id="${c.id}" class="${state.current?.id === c.id ? "sel" : ""}">
-      <div class="conv-top"><span class="badge ${c.channel}">${CHANNEL_LABEL[c.channel] || esc(c.channel)}</span>
-        <span class="conv-name">${esc(contactLabel(c.contact))}</span>
-        <span class="muted small">${fmtTime(c.updated_at)}</span></div>
-      <div class="conv-prev">${last?.direction === "out" ? "Tú: " : ""}${esc(prev)}</div></li>`;
+      <div class="avatar" style="background:${avatarColor(key)}">${avatarInner(name)}
+        <span class="ch ${c.channel}" title="${CHANNEL_LABEL[c.channel] || esc(c.channel)}">${CH_ICON[c.channel] || ""}</span></div>
+      <div class="conv-main">
+        <div class="conv-top"><span class="conv-name">${esc(name)}</span>
+          <span class="conv-time">${fmtTime(c.updated_at)}</span></div>
+        <div class="conv-prev">${last?.direction === "out" ? "<b>Tú:</b> " : ""}${esc(prev)}</div>
+      </div></li>`;
   }).join("");
   ul.querySelectorAll("li[data-id]").forEach((li) =>
     li.addEventListener("click", () => openConversation(Number(li.dataset.id))));
@@ -145,6 +180,7 @@ async function openConversation(id) {
   $("threadView").hidden = false;
   const c = conv.contact;
   $("tName").textContent = contactLabel(c);
+  setAvatar($("tAvatar"), contactLabel(c), c?.id ?? contactLabel(c));
   $("tMeta").textContent = [CHANNEL_LABEL[conv.channel], c.phone, c.email].filter(Boolean).join(" · ");
   $("tCall").hidden = !c.phone;
   $("tClose").hidden = conv.status === "closed";
@@ -166,7 +202,8 @@ async function loadMessages(scroll) {
   box.innerHTML = msgs.map((m) => {
     const call = conv.channel === "voice";
     const subj = m.subject && conv.channel === "email" ? `<div class="subj">${esc(m.subject)}</div>` : "";
-    return `<div class="msg ${m.direction}${call ? " call" : ""}">${subj}<div class="body">${esc(m.body)}</div>` +
+    if (call) return `<div class="msg call">${CH_ICON.voice}<span class="body">${esc(m.body)}</span><span class="time">${fmtTime(m.created_at)}</span></div>`;
+    return `<div class="msg ${m.direction}">${subj}<div class="body">${esc(m.body)}</div>` +
       `<div class="time">${fmtTime(m.created_at)}</div></div>`;
   }).join("");
   const lastSubject = [...msgs].reverse().find((m) => m.subject)?.subject;
@@ -192,6 +229,10 @@ $("composer").addEventListener("submit", async (ev) => {
   } finally {
     btn.disabled = false;
   }
+});
+$("composerBody").addEventListener("input", (e) => {
+  e.target.style.height = "auto";
+  e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
 });
 $("composerBody").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("composer").requestSubmit();
@@ -272,7 +313,7 @@ setInterval(() => {
 
 function setSipState(text, kind) {
   const el = $("sipState");
-  el.textContent = `Teléfono: ${text}`;
+  el.textContent = text;
   el.className = `pill ${kind || ""}`;
 }
 
