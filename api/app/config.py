@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"
     # Destino SIP por el que FreeSWITCH saca las llamadas hacia Kamailio y, de ahí, al troncal de Netelip.
     outbound_sip_proxy: str = "kamailio:5060"
+    # Clave para firmar las sesiones de los agentes en la consola. Vacía = se deriva de ADMIN_API_KEY.
+    secret_key: str = ""
+    # Horas que dura la sesión de un agente en la consola.
+    session_hours: int = 12
+    # Cada cuántos segundos se revisan los buzones de correo (0 = desactivado).
+    email_poll_seconds: int = 60
 
 
 @lru_cache

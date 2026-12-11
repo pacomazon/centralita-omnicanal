@@ -3,88 +3,121 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Centralita · Bandeja</title>
-<style>
-  :root { font-family: system-ui, sans-serif; color: #1d2433; }
-  body { margin: 0; display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
-  header { grid-column: 1 / -1; padding: 12px 16px; border-bottom: 1px solid #dde2ea; display: flex; gap: 8px; align-items: center; }
-  header input { flex: 0 1 360px; padding: 6px 8px; }
-  #list { border-right: 1px solid #dde2ea; overflow-y: auto; }
-  #list div { padding: 10px 16px; border-bottom: 1px solid #eef1f5; cursor: pointer; }
-  #list div.sel { background: #eef4ff; }
-  #list small { color: #5b6577; }
-  main { display: flex; flex-direction: column; }
-  #msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-  .m { max-width: 60%; padding: 8px 12px; border-radius: 10px; background: #f1f3f7; }
-  .m.out { align-self: flex-end; background: #dcebff; }
-  form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #dde2ea; }
-  form input { flex: 1; padding: 8px; }
-  body > header, #list, main { min-height: 0; }
-  body { grid-template-rows: auto 1fr; }
-</style>
+<title>Centralita · Consola</title>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <strong>Centralita</strong>
-  <input id="key" type="password" placeholder="Clave de API del cliente">
-  <button id="load">Entrar</button>
-  <span id="status"></span>
-</header>
-<nav id="list"></nav>
-<main>
-  <section id="msgs"><p>Elige una conversación.</p></section>
-  <form id="reply" hidden><input id="body" placeholder="Escribe una respuesta" required><button>Enviar</button></form>
-</main>
-<script>
-// Consola mínima de la bandeja unificada. La consola completa (softphone WebRTC incluido) llegará en el MVP.
-const $ = (id) => document.getElementById(id);
-let current = null;
-$("key").value = localStorage.getItem("apiKey") || "";
 
-async function api(path, opts = {}) {
-  const res = await fetch("/api" + path, {
-    ...opts, headers: { "X-Api-Key": $("key").value, "Content-Type": "application/json", ...(opts.headers || {}) },
-  });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
-  return res.json();
-}
+<!-- Inicio de sesión del agente -->
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="card">
+    <h1>Centralita</h1>
+    <p class="muted">Voz, WhatsApp y correo en una sola bandeja.</p>
+    <label>Empresa <input name="tenant" autocomplete="organization" required placeholder="p. ej. demo"></label>
+    <label>Extensión <input name="extension" inputmode="numeric" autocomplete="username" required placeholder="101"></label>
+    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Entrar</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+</section>
 
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; }
+<!-- Consola -->
+<section id="app" class="app" hidden>
+  <header class="topbar">
+    <strong class="brand">Centralita</strong>
+    <span id="who" class="muted"></span>
+    <span class="spacer"></span>
+    <span id="sipState" class="pill" title="Estado del teléfono">Teléfono: desconectado</span>
+    <button id="logout" class="ghost">Salir</button>
+  </header>
 
-async function loadList() {
-  localStorage.setItem("apiKey", $("key").value);
-  try {
-    const convs = await api("/conversations");
-    $("status").textContent = convs.length + " abiertas";
-    $("list").replaceChildren(...convs.map((c) => {
-      const d = el("div", c.id === current ? "sel" : "", "");
-      d.append(el("strong", "", c.contact.name || c.contact.phone || c.contact.email), document.createElement("br"),
-               el("small", "", c.channel));
-      d.onclick = () => openConv(c.id);
-      return d;
-    }));
-  } catch (e) { $("status").textContent = e.message; }
-}
+  <aside class="sidebar">
+    <div class="tabs" role="tablist">
+      <button data-channel="" class="on">Todo</button>
+      <button data-channel="whatsapp">WhatsApp</button>
+      <button data-channel="email">Correo</button>
+      <button data-channel="voice">Llamadas</button>
+    </div>
+    <div class="row">
+      <select id="statusFilter" aria-label="Estado">
+        <option value="open">Abiertas</option>
+        <option value="closed">Cerradas</option>
+        <option value="all">Todas</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="checkMail" class="ghost" title="Revisar el correo ahora">↻ Correo</button>
+      <button id="newMail" class="ghost">+ Correo</button>
+    </div>
+    <ul id="convList" class="conv-list"></ul>
+  </aside>
 
-async function openConv(id) {
-  current = id;
-  const msgs = await api(`/conversations/${id}/messages`);
-  $("msgs").replaceChildren(...msgs.map((m) => el("div", "m " + m.direction, m.body)));
-  $("reply").hidden = false;
-  loadList();
-}
+  <main class="thread">
+    <div id="threadEmpty" class="empty">Elige una conversación de la izquierda.</div>
+    <div id="threadView" hidden>
+      <header class="thread-head">
+        <div>
+          <div id="tName" class="t-name"></div>
+          <div id="tMeta" class="muted small"></div>
+        </div>
+        <span class="spacer"></span>
+        <button id="tCall" class="ghost">📞 Llamar</button>
+        <button id="tClose" class="ghost">Cerrar conversación</button>
+      </header>
+      <div id="messages" class="messages"></div>
+      <form id="composer" class="composer">
+        <div id="composerSubject" class="muted small"></div>
+        <div class="composer-row">
+          <textarea id="composerBody" rows="2" placeholder="Escribe una respuesta" required></textarea>
+          <button class="primary">Enviar</button>
+        </div>
+        <p id="composerError" class="error"></p>
+      </form>
+      <p id="voiceNote" class="muted small pad" hidden>Las llamadas se responden por teléfono: usa «Llamar».</p>
+    </div>
+  </main>
 
-$("load").onclick = loadList;
-$("reply").onsubmit = async (ev) => {
-  ev.preventDefault();
-  try {
-    await api(`/conversations/${current}/messages`, { method: "POST", body: JSON.stringify({ body: $("body").value }) });
-    $("body").value = "";
-    openConv(current);
-  } catch (e) { $("status").textContent = e.message; }
-};
-if ($("key").value) loadList();
-setInterval(() => $("key").value && loadList(), 10000);
-</script>
+  <aside class="phone">
+    <h2>Teléfono</h2>
+    <p id="secureWarn" class="error small" hidden>El navegador solo permite el micrófono con https. Abre la consola por https.</p>
+    <div id="callPanel" class="call-panel" hidden>
+      <div id="callWho" class="call-who"></div>
+      <div id="callState" class="muted"></div>
+      <div id="callTimer" class="timer">0:00</div>
+      <div class="row center">
+        <button id="answerBtn" class="primary" hidden>Contestar</button>
+        <button id="muteBtn" class="ghost" hidden>Silenciar</button>
+        <button id="hangupBtn" class="danger">Colgar</button>
+      </div>
+    </div>
+    <input id="dialNumber" class="dial-input" inputmode="tel" placeholder="Número o extensión" autocomplete="off">
+    <div class="keypad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button>*</button><button>0</button><button>#</button>
+    </div>
+    <button id="callBtn" class="primary wide">Llamar</button>
+    <audio id="remoteAudio" autoplay></audio>
+  </aside>
+</section>
+
+<!-- Correo nuevo -->
+<dialog id="mailDialog">
+  <form id="mailForm" method="dialog" class="card">
+    <h2>Correo nuevo</h2>
+    <label>Para <input name="to" type="email" required></label>
+    <label>Asunto <input name="subject"></label>
+    <label>Mensaje <textarea name="body" rows="8" required></textarea></label>
+    <p id="mailError" class="error"></p>
+    <div class="row">
+      <span class="spacer"></span>
+      <button value="cancel" formnovalidate class="ghost">Cancelar</button>
+      <button id="mailSend" value="send" class="primary">Enviar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="vendor/jssip.min.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

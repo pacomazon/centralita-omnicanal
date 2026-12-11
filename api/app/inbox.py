@@ -1,5 +1,7 @@
 """Bandeja unificada: todos los canales acaban creando contactos, conversaciones y mensajes."""
 
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -44,4 +46,5 @@ def add_message(db: Session, conv: Conversation, direction: str, body: str,
     db.add(msg)
     if conv.status == "closed":
         conv.status = "open"
+    conv.updated_at = datetime.now(timezone.utc)
     return msg

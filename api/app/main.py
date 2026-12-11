@@ -1,20 +1,38 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy import text
 
-from .channels import whatsapp
-from .db import Base, engine
-from .routers import admin, freeswitch, inbox
+from .channels import email, whatsapp
+from .config import get_settings
+from .db import Base, SessionLocal, engine
+from .routers import admin, auth, freeswitch, inbox
+
+logging.basicConfig(level=logging.INFO)
+
+# Cambios de columnas en tablas que ya existían (create_all solo crea tablas nuevas).
+# Sustituir por migraciones (Alembic) antes de producción.
+_PG_UPGRADES = [
+    "ALTER TABLE messages ADD COLUMN IF NOT EXISTS subject VARCHAR(500)",
+    "ALTER TABLE messages ALTER COLUMN external_id TYPE VARCHAR(255)",
+]
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Esqueleto: crea las tablas al arrancar. Sustituir por migraciones (Alembic) antes de producción.
     Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            for sql in _PG_UPGRADES:
+                conn.execute(text(sql))
+    poller = email.Poller(SessionLocal, get_settings().email_poll_seconds)
+    poller.start()
     yield
+    poller.stop()
 
 
-app = FastAPI(title="Centralita omnicanal", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Centralita omnicanal", version="0.2.0", lifespan=lifespan)
 
 
 @app.get("/health", tags=["sistema"])
@@ -22,6 +40,7 @@ def health():
     return {"status": "ok"}
 
 
+app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(inbox.router)
 app.include_router(whatsapp.router)

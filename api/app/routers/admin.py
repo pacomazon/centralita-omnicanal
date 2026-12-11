@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Agent, Partner, PhoneNumber, Tenant, WhatsAppAccount
+from ..models import Agent, EmailAccount, Partner, PhoneNumber, Tenant, WhatsAppAccount
 from ..security import require_admin
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -33,6 +33,19 @@ class AgentIn(BaseModel):
     name: str
     extension: str = Field(pattern=r"^[0-9]{2,6}$")
     email: str | None = None
+
+
+class EmailIn(BaseModel):
+    address: str = Field(pattern=r"^[^@\s]+@[^@\s]+$")
+    display_name: str | None = None
+    imap_host: str
+    imap_port: int = 993
+    imap_security: str = Field(default="ssl", pattern=r"^(ssl|starttls|none)$")
+    smtp_host: str
+    smtp_port: int = 587
+    smtp_security: str = Field(default="starttls", pattern=r"^(ssl|starttls|none)$")
+    username: str
+    password: str
 
 
 class WhatsAppIn(BaseModel):
@@ -97,3 +110,27 @@ def add_whatsapp(tenant_id: int, data: WhatsAppIn, db: Session = Depends(get_db)
     _tenant(db, tenant_id)
     w = _save(db, WhatsAppAccount(tenant_id=tenant_id, **data.model_dump()))
     return {"id": w.id, "phone_number_id": w.phone_number_id}
+
+
+@router.get("/tenants/{tenant_id}/agents")
+def list_agents(tenant_id: int, db: Session = Depends(get_db)):
+    t = _tenant(db, tenant_id)
+    return [{"id": a.id, "name": a.name, "extension": a.extension, "sip_user": f"{a.extension}@{t.slug}",
+             "active": a.active} for a in t.agents]
+
+
+@router.post("/tenants/{tenant_id}/email", status_code=201)
+def add_email(tenant_id: int, data: EmailIn, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    values = data.model_dump()
+    values["address"] = values["address"].lower()
+    e = _save(db, EmailAccount(tenant_id=tenant_id, **values))
+    return {"id": e.id, "address": e.address}
+
+
+@router.get("/tenants/{tenant_id}/email")
+def list_email(tenant_id: int, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    return [{"id": e.id, "address": e.address, "imap_host": e.imap_host, "smtp_host": e.smtp_host,
+             "last_uid": e.last_uid, "last_error": e.last_error}
+            for e in db.scalars(select(EmailAccount).where(EmailAccount.tenant_id == tenant_id))]

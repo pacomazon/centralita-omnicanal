@@ -34,6 +34,8 @@ services:
       ADMIN_API_KEY: ${ADMIN_API_KEY:?Falta ADMIN_API_KEY}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      SECRET_KEY: ${SECRET_KEY:-}
+      EMAIL_POLL_SECONDS: ${EMAIL_POLL_SECONDS:-60}
       OUTBOUND_SIP_PROXY: 127.0.0.1:5060
     # Solo en local: FreeSWITCH (red del host) consulta aquí su configuración.
     ports:
@@ -44,8 +46,14 @@ services:
     image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-web:${IMAGE_TAG:-main}
     restart: unless-stopped
     depends_on: [api]
+    environment:
+      # IPs o nombres para el certificado autofirmado de la consola https
+      TLS_HOSTS: ${TLS_HOSTS:-${LOCAL_IP:-localhost}}
     ports:
       - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - certificados-web:/etc/nginx/certs
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [interna]
@@ -111,6 +119,7 @@ services:
 volumes:
   pgdata:
   grabaciones:
+  certificados-web:
 
 networks:
   interna:

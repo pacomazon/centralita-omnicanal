@@ -76,6 +76,26 @@ class WhatsAppAccount(Base):
     access_token: Mapped[str] = mapped_column(Text)
 
 
+class EmailAccount(Base):
+    """Buzón de correo del cliente: se lee por IMAP y se responde por SMTP."""
+
+    __tablename__ = "email_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    address: Mapped[str] = mapped_column(String(255), unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(200))
+    imap_host: Mapped[str] = mapped_column(String(255))
+    imap_port: Mapped[int] = mapped_column(default=993)
+    imap_security: Mapped[str] = mapped_column(String(10), default="ssl")  # ssl | starttls | none
+    smtp_host: Mapped[str] = mapped_column(String(255))
+    smtp_port: Mapped[int] = mapped_column(default=587)
+    smtp_security: Mapped[str] = mapped_column(String(10), default="starttls")  # ssl | starttls | none
+    username: Mapped[str] = mapped_column(String(255))
+    password: Mapped[str] = mapped_column(Text)
+    last_uid: Mapped[int] = mapped_column(default=0)  # último UID IMAP importado
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class Contact(Base):
     __tablename__ = "contacts"
     __table_args__ = (UniqueConstraint("tenant_id", "phone"),)
@@ -107,7 +127,8 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
     direction: Mapped[str] = mapped_column(String(3))  # in | out
     body: Mapped[str] = mapped_column(Text)
-    external_id: Mapped[str | None] = mapped_column(String(128), unique=True)  # id del mensaje en el canal
+    external_id: Mapped[str | None] = mapped_column(String(255), unique=True)  # id del mensaje en el canal
+    subject: Mapped[str | None] = mapped_column(String(500))  # solo correo
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
