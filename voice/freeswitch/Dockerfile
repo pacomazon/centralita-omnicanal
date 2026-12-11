@@ -1,0 +1,24 @@
+# FreeSWITCH de la centralita: configuración "vanilla" endurecida y conectada a la API por mod_xml_curl.
+FROM safarov/freeswitch:latest
+RUN set -eux; \
+    mkdir -p /etc/freeswitch; \
+    cp -a /usr/share/freeswitch/conf/vanilla/* /etc/freeswitch/; \
+    cd /etc/freeswitch; \
+    # mod_xml_curl activado
+    sed -i 's#<!-- <load module="mod_xml_curl"/> -->#<load module="mod_xml_curl"/>#' autoload_configs/modules.conf.xml; \
+    # Kamailio ocupa el 5060: el perfil interno (agentes) pasa al 5070
+    sed -i 's#internal_sip_port=5060#internal_sip_port=5070#' vars.xml; \
+    # Multi-cliente: cada cliente es su propio dominio SIP, no se fuerza un dominio único
+    sed -i -E '/force-register-domain|force-subscription-domain|force-register-db-domain/d' sip_profiles/internal.xml; \
+    # Rango RTP propio, sin solaparse con rtpengine (40000-49999) ni coturn (50000-50999)
+    sed -i 's#<!-- <param name="rtp-start-port" value="16384"/> -->#<param name="rtp-start-port" value="20000"/>#; s#<!-- <param name="rtp-end-port" value="32768"/> -->#<param name="rtp-end-port" value="29999"/>#' autoload_configs/switch.conf.xml; \
+    # Sin IPv6, Verto ni SignalWire (no se usan y generan errores o conexiones salientes)
+    sed -i -E 's#<load module="mod_(signalwire|verto)"/>#<!-- & -->#' autoload_configs/modules.conf.xml; \
+    rm -f sip_profiles/internal-ipv6.xml sip_profiles/external-ipv6.xml; \
+    # Event socket solo en local
+    sed -i 's#<param name="listen-ip" value="::"/>#<param name="listen-ip" value="127.0.0.1"/>#' autoload_configs/event_socket.conf.xml; \
+    # Sin usuarios de demostración (1000-1019 con contraseña por defecto) ni planes de marcación de demo
+    find directory/default dialplan/default dialplan/public sip_profiles/external -maxdepth 1 -name '*.xml' -exec rm -f {} +
+COPY overlay/ /etc/freeswitch/
+COPY entrypoint-centralita.sh /entrypoint-centralita.sh
+ENTRYPOINT ["/entrypoint-centralita.sh"]

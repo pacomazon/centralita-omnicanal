@@ -1,0 +1,23 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://centralita:centralita@postgres:5432/centralita"
+    # Clave para la API de administración de la plataforma (alta de clientes, números, agentes).
+    admin_api_key: str = "cambiar-esto"
+    # Token que Meta envía al verificar el webhook de WhatsApp.
+    whatsapp_verify_token: str = "cambiar-esto"
+    # App secret de la app de Meta, para validar la firma X-Hub-Signature-256. Vacío = no se valida (solo desarrollo).
+    whatsapp_app_secret: str = ""
+    whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"
+    # Destino SIP por el que FreeSWITCH saca las llamadas hacia Kamailio y, de ahí, al troncal de Netelip.
+    outbound_sip_proxy: str = "kamailio:5060"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

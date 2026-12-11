@@ -1,0 +1,11 @@
+# Para construir las imágenes en local en vez de descargarlas de GHCR:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  api:
+    build: ./api
+  web:
+    build: ./web
+  freeswitch:
+    build: ./voice/freeswitch
+  kamailio:
+    build: ./voice/kamailio

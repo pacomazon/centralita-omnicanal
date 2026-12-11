@@ -1,0 +1,99 @@
+"""API de la plataforma: alta de clientes, números de Netelip, agentes y cuentas de WhatsApp."""
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import Agent, Partner, PhoneNumber, Tenant, WhatsAppAccount
+from ..security import require_admin
+
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+
+
+class PartnerIn(BaseModel):
+    name: str
+    brand_domain: str | None = None
+
+
+class TenantIn(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
+    name: str
+    partner_id: int | None = None
+
+
+class NumberIn(BaseModel):
+    e164: str = Field(pattern=r"^[1-9][0-9]{6,14}$")
+    destination: str = Field(default="all_agents", pattern=r"^(all_agents|ext:[0-9]{2,6})$")
+
+
+class AgentIn(BaseModel):
+    name: str
+    extension: str = Field(pattern=r"^[0-9]{2,6}$")
+    email: str | None = None
+
+
+class WhatsAppIn(BaseModel):
+    phone_number_id: str
+    display_number: str
+    access_token: str
+
+
+def _tenant(db: Session, tenant_id: int) -> Tenant:
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Cliente no encontrado")
+    return tenant
+
+
+def _save(db: Session, obj):
+    db.add(obj)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Ya existe un registro con esos datos")
+    db.refresh(obj)
+    return obj
+
+
+@router.post("/partners", status_code=201)
+def create_partner(data: PartnerIn, db: Session = Depends(get_db)):
+    p = _save(db, Partner(**data.model_dump()))
+    return {"id": p.id, "name": p.name, "brand_domain": p.brand_domain}
+
+
+@router.post("/tenants", status_code=201)
+def create_tenant(data: TenantIn, db: Session = Depends(get_db)):
+    t = _save(db, Tenant(**data.model_dump()))
+    return {"id": t.id, "slug": t.slug, "name": t.name, "api_key": t.api_key}
+
+
+@router.get("/tenants")
+def list_tenants(db: Session = Depends(get_db)):
+    return [{"id": t.id, "slug": t.slug, "name": t.name, "active": t.active}
+            for t in db.scalars(select(Tenant).order_by(Tenant.id))]
+
+
+@router.post("/tenants/{tenant_id}/numbers", status_code=201)
+def add_number(tenant_id: int, data: NumberIn, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    n = _save(db, PhoneNumber(tenant_id=tenant_id, **data.model_dump()))
+    return {"id": n.id, "e164": n.e164, "destination": n.destination}
+
+
+@router.post("/tenants/{tenant_id}/agents", status_code=201)
+def add_agent(tenant_id: int, data: AgentIn, db: Session = Depends(get_db)):
+    t = _tenant(db, tenant_id)
+    a = _save(db, Agent(tenant_id=tenant_id, **data.model_dump()))
+    return {"id": a.id, "extension": a.extension, "sip_user": f"{a.extension}@{t.slug}",
+            "sip_password": a.sip_password}
+
+
+@router.post("/tenants/{tenant_id}/whatsapp", status_code=201)
+def add_whatsapp(tenant_id: int, data: WhatsAppIn, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    w = _save(db, WhatsAppAccount(tenant_id=tenant_id, **data.model_dump()))
+    return {"id": w.id, "phone_number_id": w.phone_number_id}

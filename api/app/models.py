@@ -1,0 +1,113 @@
+"""Modelo de datos multi-cliente.
+
+Jerarquía: Partner (opcional, marca blanca) -> Tenant (empresa cliente) -> agentes, números, contactos,
+conversaciones. Toda consulta de negocio filtra por tenant_id.
+"""
+
+import secrets
+from datetime import datetime, timezone
+
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+class Partner(Base):
+    __tablename__ = "partners"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    brand_domain: Mapped[str | None] = mapped_column(String(255), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    partner_id: Mapped[int | None] = mapped_column(ForeignKey("partners.id"))
+    slug: Mapped[str] = mapped_column(String(63), unique=True)  # también es el dominio SIP del cliente
+    name: Mapped[str] = mapped_column(String(200))
+    api_key: Mapped[str] = mapped_column(String(64), unique=True, default=_token)
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+    agents: Mapped[list["Agent"]] = relationship(back_populates="tenant")
+
+
+class Agent(Base):
+    __tablename__ = "agents"
+    __table_args__ = (UniqueConstraint("tenant_id", "extension"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(255))
+    extension: Mapped[str] = mapped_column(String(10))
+    sip_password: Mapped[str] = mapped_column(String(64), default=lambda: secrets.token_urlsafe(16))
+    active: Mapped[bool] = mapped_column(default=True)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="agents")
+
+
+class PhoneNumber(Base):
+    """Número de Netelip asignado a un cliente."""
+
+    __tablename__ = "phone_numbers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    e164: Mapped[str] = mapped_column(String(20), unique=True)  # p. ej. 34910000000, sin '+'
+    # Destino de las llamadas entrantes: 'all_agents' (suenan todos) o 'ext:<extensión>'.
+    destination: Mapped[str] = mapped_column(String(40), default="all_agents")
+
+
+class WhatsAppAccount(Base):
+    __tablename__ = "whatsapp_accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    phone_number_id: Mapped[str] = mapped_column(String(40), unique=True)  # id de Meta
+    display_number: Mapped[str] = mapped_column(String(20))
+    access_token: Mapped[str] = mapped_column(Text)
+
+
+class Contact(Base):
+    __tablename__ = "contacts"
+    __table_args__ = (UniqueConstraint("tenant_id", "phone"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(20))
+    email: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id"))
+    channel: Mapped[str] = mapped_column(String(20))  # voice | whatsapp | email | webchat | sms
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | pending | closed
+    assigned_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id"))
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
+
+    contact: Mapped[Contact] = relationship()
+    messages: Mapped[list["Message"]] = relationship(back_populates="conversation", order_by="Message.id")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
+    direction: Mapped[str] = mapped_column(String(3))  # in | out
+    body: Mapped[str] = mapped_column(Text)
+    external_id: Mapped[str | None] = mapped_column(String(128), unique=True)  # id del mensaje en el canal
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")

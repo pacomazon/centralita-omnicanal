@@ -1,0 +1,116 @@
+# Stack de la centralita omnicanal, pensado para desplegarse en Portainer (entorno Docker standalone)
+# como "Stack > Repository" apuntando a este fichero. Las imágenes las publica GitHub Actions en GHCR.
+#
+# La voz (Kamailio, rtpengine, FreeSWITCH, coturn) va en la red del host: SIP y RTP no funcionan bien
+# detrás del NAT de Docker y publicar miles de puertos UDP es lento. El resto va en una red interna.
+#
+# Variables: ver .env.example (en Portainer se ponen en "Environment variables" del stack).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: centralita
+      POSTGRES_USER: centralita
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U centralita -d centralita"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [interna]
+
+  api:
+    image: ghcr.io/pacomazon/centralita-api:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://centralita:${POSTGRES_PASSWORD}@postgres:5432/centralita
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?Falta ADMIN_API_KEY}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      OUTBOUND_SIP_PROXY: 127.0.0.1:5060
+    # Solo en local: FreeSWITCH (red del host) consulta aquí su configuración.
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [interna]
+
+  web:
+    image: ghcr.io/pacomazon/centralita-web:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [interna]
+
+  freeswitch:
+    image: ghcr.io/pacomazon/centralita-freeswitch:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [SYS_NICE]
+    depends_on: [api]
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP:?Falta PUBLIC_IP}
+      FS_EVENT_SOCKET_PASSWORD: ${FS_EVENT_SOCKET_PASSWORD:?Falta FS_EVENT_SOCKET_PASSWORD}
+      CENTRALITA_API_URL: http://127.0.0.1:8000
+    volumes:
+      - grabaciones:/var/lib/freeswitch/recordings
+
+  kamailio:
+    image: ghcr.io/pacomazon/centralita-kamailio:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    network_mode: host
+    depends_on: [freeswitch, rtpengine]
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP}
+      NETELIP_HOST: ${NETELIP_HOST:?Falta NETELIP_HOST}
+      NETELIP_NETWORKS: ${NETELIP_NETWORKS:?Falta NETELIP_NETWORKS}
+      RTPENGINE_HOST: 127.0.0.1
+      FREESWITCH_TARGETS: sip:${LOCAL_IP:?Falta LOCAL_IP}:5080
+
+  rtpengine:
+    image: drachtio/rtpengine:latest
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - rtpengine
+      - --interface=${LOCAL_IP}!${PUBLIC_IP}
+      - --listen-ng=127.0.0.1:22222
+      - --listen-http=127.0.0.1:8081
+      - --port-min=40000
+      - --port-max=49999
+
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --listening-port=3478
+      - --external-ip=${PUBLIC_IP}/${LOCAL_IP}
+      - --realm=${DOMAIN:-centralita.local}
+      - --lt-cred-mech
+      - --user=${TURN_USER:-centralita}:${TURN_PASSWORD:?Falta TURN_PASSWORD}
+      - --fingerprint
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --allowed-peer-ip=${LOCAL_IP}
+      - --min-port=50000
+      - --max-port=50999
+
+volumes:
+  pgdata:
+  grabaciones:
+
+networks:
+  interna:
