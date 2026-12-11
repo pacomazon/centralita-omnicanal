@@ -27,7 +27,7 @@ class LoginIn(BaseModel):
 def _session(agent: Agent, token: str | None = None) -> dict:
     t = agent.tenant
     data = {
-        "agent": {"id": agent.id, "name": agent.name, "extension": agent.extension},
+        "agent": {"id": agent.id, "name": agent.name, "extension": agent.extension, "role": agent.role},
         "tenant": {"slug": t.slug, "name": t.name},
         "sip": {"user": agent.extension, "domain": t.slug, "password": agent.sip_password, "ws_path": "/ws"},
     }

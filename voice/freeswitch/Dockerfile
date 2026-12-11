@@ -19,10 +19,15 @@ RUN set -eux; \
     rm -f sip_profiles/internal-ipv6.xml sip_profiles/external-ipv6.xml; \
     # Event socket solo en local
     sed -i 's#<param name="listen-ip" value="::"/>#<param name="listen-ip" value="127.0.0.1"/>#' autoload_configs/event_socket.conf.xml; \
+    # Cuentas de Netelip de los clientes: gateways que se piden a la API (directorio 'centralita-troncales')
+    sed -i 's#<domain name="all" alias="false" parse="true"/>#<domain name="centralita-troncales" alias="false" parse="true"/>#' sip_profiles/external.xml; \
+    # Los agentes (perfil interno) pueden estar en otra red que el troncal: IP propia anunciada
+    sed -i 's#\$\${external_rtp_ip}#$${agents_ext_ip}#; s#\$\${external_sip_ip}#$${agents_ext_ip}#' sip_profiles/internal.xml; \
     # Sin usuarios de demostración (1000-1019 con contraseña por defecto) ni planes de marcación de demo
     find directory/default dialplan/default dialplan/public sip_profiles/external -maxdepth 1 -name '*.xml' -exec rm -f {} +
 COPY overlay/ /etc/freeswitch/
-COPY entrypoint-centralita.sh /entrypoint-centralita.sh
+COPY entrypoint-centralita.sh gateways-sync.sh /
+RUN chmod 755 /entrypoint-centralita.sh /gateways-sync.sh
 # El healthcheck de la imagen base usa la contraseña por defecto del event socket, que aquí se cambia.
 HEALTHCHECK --interval=15s --timeout=5s CMD fs_cli -p "$FS_EVENT_SOCKET_PASSWORD" -x status | grep -q "is ready" || exit 1
 ENTRYPOINT ["/entrypoint-centralita.sh"]

@@ -85,3 +85,13 @@ dialog .card { width: min(560px, 94vw); }
   .app { grid-template-columns: 280px 1fr; }
   .phone { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+.settings { width: min(760px, 96vw); max-height: 90vh; overflow-y: auto; }
+.settings h3 { margin: 0 0 4px; font-size: 14px; }
+.settings-block { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 .row input { flex: 1; }
+.grid2 .row select { width: auto; }
+label.check { display: flex; gap: 6px; align-items: center; color: var(--ink); }
+label.check input { width: auto; }
+.pill:empty { display: none; }

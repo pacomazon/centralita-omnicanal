@@ -28,6 +28,7 @@
     <span id="who" class="muted"></span>
     <span class="spacer"></span>
     <span id="sipState" class="pill" title="Estado del teléfono">Teléfono: desconectado</span>
+    <button id="openSettings" class="ghost" hidden>Ajustes</button>
     <button id="logout" class="ghost">Salir</button>
   </header>
 
@@ -115,6 +116,54 @@
       <button id="mailSend" value="send" class="primary">Enviar</button>
     </div>
   </form>
+</dialog>
+
+<!-- Ajustes de la empresa (solo administradores) -->
+<dialog id="settingsDialog">
+  <div class="card settings">
+    <div class="row"><h2>Ajustes de la empresa</h2><span class="spacer"></span>
+      <button id="closeSettings" class="ghost" aria-label="Cerrar">✕</button></div>
+
+    <form id="netelipForm" class="settings-block">
+      <h3>Llamadas · cuenta SIP de Netelip</h3>
+      <p class="muted small">La centralita se registra en Netelip con esta cuenta: por ella entran y salen las llamadas.</p>
+      <div class="grid2">
+        <label>Usuario SIP <input name="username" required autocomplete="off"></label>
+        <label>Contraseña SIP <input name="password" type="password" autocomplete="new-password"
+               placeholder="(sin cambios)"></label>
+        <label>Servidor <input name="host" value="sip.netelip.com"></label>
+        <label>Número que se muestra <input name="caller_id" inputmode="tel" placeholder="opcional"></label>
+      </div>
+      <label class="check"><input name="active" type="checkbox" checked> Activa</label>
+      <div class="row"><span id="netelipStatus" class="pill"></span><span class="spacer"></span>
+        <button class="primary">Guardar</button></div>
+      <p id="netelipMsg" class="error"></p>
+    </form>
+
+    <form id="emailForm" class="settings-block">
+      <h3>Correo · buzón de la empresa</h3>
+      <div class="grid2">
+        <label>Dirección <input name="address" type="email" required></label>
+        <label>Nombre del remitente <input name="display_name"></label>
+        <label>Usuario <input name="username" required autocomplete="off"></label>
+        <label>Contraseña <input name="password" type="password" autocomplete="new-password" placeholder="(sin cambios)"></label>
+        <label>Servidor IMAP <input name="imap_host" required></label>
+        <label>Puerto y seguridad IMAP <span class="row"><input name="imap_port" type="number" value="993">
+          <select name="imap_security"><option value="ssl">SSL</option><option value="starttls">STARTTLS</option><option value="none">Ninguna</option></select></span></label>
+        <label>Servidor SMTP <input name="smtp_host" required></label>
+        <label>Puerto y seguridad SMTP <span class="row"><input name="smtp_port" type="number" value="587">
+          <select name="smtp_security"><option value="starttls">STARTTLS</option><option value="ssl">SSL</option><option value="none">Ninguna</option></select></span></label>
+      </div>
+      <div class="row"><span id="emailStatus" class="pill"></span><span class="spacer"></span>
+        <button class="primary">Guardar y probar</button></div>
+      <p id="emailMsg" class="error"></p>
+    </form>
+
+    <section id="waBlock" class="settings-block">
+      <h3>WhatsApp</h3>
+      <p class="muted small" id="waInfo">Próximamente: conexión del número.</p>
+    </section>
+  </div>
 </dialog>
 
 <script src="vendor/jssip.min.js"></script>

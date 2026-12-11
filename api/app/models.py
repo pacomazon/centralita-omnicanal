@@ -51,6 +51,8 @@ class Agent(Base):
     email: Mapped[str | None] = mapped_column(String(255))
     extension: Mapped[str] = mapped_column(String(10))
     sip_password: Mapped[str] = mapped_column(String(64), default=lambda: secrets.token_urlsafe(16))
+    # agent | admin (el admin configura los canales de su empresa desde la consola)
+    role: Mapped[str] = mapped_column(String(10), default="agent", server_default="agent")
     active: Mapped[bool] = mapped_column(default=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="agents")
@@ -65,6 +67,29 @@ class PhoneNumber(Base):
     e164: Mapped[str] = mapped_column(String(20), unique=True)  # p. ej. 34910000000, sin '+'
     # Destino de las llamadas entrantes: 'all_agents' (suenan todos) o 'ext:<extensión>'.
     destination: Mapped[str] = mapped_column(String(40), default="all_agents")
+
+
+class NetelipTrunk(Base):
+    """Cuenta SIP de Netelip del cliente: FreeSWITCH se registra con ella (troncal por registro)."""
+
+    __tablename__ = "netelip_trunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    host: Mapped[str] = mapped_column(String(255), default="sip.netelip.com")
+    username: Mapped[str] = mapped_column(String(100))
+    password: Mapped[str] = mapped_column(Text)
+    # Número que se presenta en las salientes (si Netelip lo permite); vacío = el de la cuenta.
+    caller_id: Mapped[str | None] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(default=True)
+    # Estado del registro según FreeSWITCH (REGED, FAIL_WAIT, TRYING...)
+    status: Mapped[str | None] = mapped_column(String(40))
+    status_at: Mapped[datetime | None] = mapped_column()
+
+    tenant: Mapped[Tenant] = relationship()
+
+    @property
+    def gateway(self) -> str:
+        return f"netelip-{self.tenant.slug}"
 
 
 class WhatsAppAccount(Base):

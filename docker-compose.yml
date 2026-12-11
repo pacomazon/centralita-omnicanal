@@ -67,6 +67,8 @@ services:
     depends_on: [api]
     environment:
       PUBLIC_IP: ${PUBLIC_IP:?Falta PUBLIC_IP}
+      # IP que FreeSWITCH anuncia a los agentes (consola/softphones); por defecto la pública
+      AGENTS_IP: ${AGENTS_IP:-}
       FS_EVENT_SOCKET_PASSWORD: ${FS_EVENT_SOCKET_PASSWORD:?Falta FS_EVENT_SOCKET_PASSWORD}
       CENTRALITA_API_URL: http://127.0.0.1:8000
     volumes:

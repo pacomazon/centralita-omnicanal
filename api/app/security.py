@@ -55,6 +55,12 @@ def current_agent(authorization: str | None = Header(default=None), db: Session 
     return agent
 
 
+def current_admin(agent: Agent = Depends(current_agent)) -> Agent:
+    if agent.role != "admin":
+        raise HTTPException(status_code=403, detail="Solo un administrador de la empresa puede cambiar esto")
+    return agent
+
+
 def current_tenant(x_api_key: str | None = Header(default=None),
                    authorization: str | None = Header(default=None),
                    db: Session = Depends(get_db)) -> Tenant:

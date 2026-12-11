@@ -33,6 +33,13 @@ class AgentIn(BaseModel):
     name: str
     extension: str = Field(pattern=r"^[0-9]{2,6}$")
     email: str | None = None
+    role: str = Field(default="agent", pattern=r"^(agent|admin)$")
+
+
+class AgentPatch(BaseModel):
+    name: str | None = None
+    role: str | None = Field(default=None, pattern=r"^(agent|admin)$")
+    active: bool | None = None
 
 
 class EmailIn(BaseModel):
@@ -116,7 +123,18 @@ def add_whatsapp(tenant_id: int, data: WhatsAppIn, db: Session = Depends(get_db)
 def list_agents(tenant_id: int, db: Session = Depends(get_db)):
     t = _tenant(db, tenant_id)
     return [{"id": a.id, "name": a.name, "extension": a.extension, "sip_user": f"{a.extension}@{t.slug}",
-             "active": a.active} for a in t.agents]
+             "role": a.role, "active": a.active} for a in t.agents]
+
+
+@router.patch("/tenants/{tenant_id}/agents/{agent_id}")
+def patch_agent(tenant_id: int, agent_id: int, data: AgentPatch, db: Session = Depends(get_db)):
+    a = db.get(Agent, agent_id)
+    if a is None or a.tenant_id != tenant_id:
+        raise HTTPException(404, "Agente no encontrado")
+    for k, v in data.model_dump(exclude_none=True).items():
+        setattr(a, k, v)
+    db.commit()
+    return {"id": a.id, "name": a.name, "role": a.role, "active": a.active}
 
 
 @router.post("/tenants/{tenant_id}/email", status_code=201)

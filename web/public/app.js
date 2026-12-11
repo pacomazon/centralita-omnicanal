@@ -91,6 +91,7 @@ async function start() {
   }
   const s = state.session;
   $("who").textContent = `${s.agent.name} · ext. ${s.agent.extension} · ${s.tenant.name}`;
+  $("openSettings").hidden = s.agent.role !== "admin";
   $("login").hidden = true;
   $("app").hidden = false;
   loadConversations();
@@ -440,6 +441,81 @@ function ring(on) {
   beep();
   ringTimer = setInterval(beep, 2500);
 }
+
+// ------------------------------------------------------------------ ajustes (administradores)
+
+const NETELIP_STATES = {
+  REGED: ["registrada", "ok"], PENDIENTE: ["aplicando cambios…", ""], TRYING: ["conectando…", ""],
+  REGISTER: ["conectando…", ""], FAIL_WAIT: ["error de registro: revisa usuario y contraseña", "bad"],
+  FAILED: ["error de registro", "bad"], NOREG: ["sin registro", "bad"], SIN_REGISTRO: ["no cargada todavía", ""],
+};
+
+function setPill(el, text, kind) { el.textContent = text || ""; el.className = `pill ${kind || ""}`; }
+
+async function loadSettings() {
+  const [n, e] = await Promise.all([api("/settings/netelip"), api("/settings/email")]);
+  const nf = $("netelipForm");
+  if (n) {
+    nf.username.value = n.username; nf.host.value = n.host; nf.caller_id.value = n.caller_id || "";
+    nf.active.checked = n.active;
+    const [txt, kind] = NETELIP_STATES[n.status] || [n.status || "", ""];
+    setPill($("netelipStatus"), n.active ? `Estado: ${txt}` : "Desactivada", n.active ? kind : "");
+  } else {
+    setPill($("netelipStatus"), "Sin configurar");
+  }
+  nf.password.required = !n?.has_password;
+  const ef = $("emailForm");
+  if (e) {
+    for (const k of ["address", "display_name", "username", "imap_host", "imap_port", "imap_security",
+                     "smtp_host", "smtp_port", "smtp_security"]) ef[k].value = e[k] ?? "";
+    setPill($("emailStatus"), e.last_error ? `Error: ${e.last_error}` : "Conectado", e.last_error ? "bad" : "ok");
+  } else {
+    setPill($("emailStatus"), "Sin configurar");
+  }
+  ef.password.required = !e?.has_password;
+}
+
+let settingsTimer = null;
+$("openSettings").addEventListener("click", async () => {
+  $("netelipMsg").textContent = ""; $("emailMsg").textContent = "";
+  $("settingsDialog").showModal();
+  try { await loadSettings(); } catch (err) { $("netelipMsg").textContent = err.message; }
+  clearInterval(settingsTimer);
+  settingsTimer = setInterval(() => { if ($("settingsDialog").open) loadSettings().catch(() => {}); }, 5000);
+});
+$("closeSettings").addEventListener("click", () => { $("settingsDialog").close(); clearInterval(settingsTimer); });
+
+$("netelipForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  $("netelipMsg").textContent = "";
+  try {
+    await api("/settings/netelip", { method: "PUT", body: {
+      username: f.username.value, password: f.password.value || null, host: f.host.value,
+      caller_id: f.caller_id.value || null, active: f.active.checked } });
+    f.password.value = "";
+    await loadSettings();
+  } catch (err) { $("netelipMsg").textContent = err.message; }
+});
+
+$("emailForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const btn = f.querySelector("button.primary");
+  btn.disabled = true;
+  $("emailMsg").textContent = "";
+  try {
+    const body = {};
+    for (const k of ["address", "display_name", "username", "imap_host", "imap_security", "smtp_host", "smtp_security"]) body[k] = f[k].value;
+    body.imap_port = Number(f.imap_port.value); body.smtp_port = Number(f.smtp_port.value);
+    body.password = f.password.value || null;
+    await api("/settings/email", { method: "PUT", body });
+    f.password.value = "";
+    await loadSettings();
+    loadConversations();
+  } catch (err) { $("emailMsg").textContent = err.message; }
+  finally { btn.disabled = false; }
+});
 
 if ("Notification" in window && Notification.permission === "default") {
   document.addEventListener("click", () => Notification.requestPermission(), { once: true });

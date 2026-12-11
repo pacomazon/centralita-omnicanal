@@ -7,7 +7,7 @@ from sqlalchemy import text
 from .channels import email, whatsapp
 from .config import get_settings
 from .db import Base, SessionLocal, engine
-from .routers import admin, auth, freeswitch, inbox
+from .routers import admin, auth, freeswitch, inbox, settings
 
 logging.basicConfig(level=logging.INFO)
 
@@ -16,6 +16,7 @@ logging.basicConfig(level=logging.INFO)
 _PG_UPGRADES = [
     "ALTER TABLE messages ADD COLUMN IF NOT EXISTS subject VARCHAR(500)",
     "ALTER TABLE messages ALTER COLUMN external_id TYPE VARCHAR(255)",
+    "ALTER TABLE agents ADD COLUMN IF NOT EXISTS role VARCHAR(10) NOT NULL DEFAULT 'agent'",
 ]
 
 
@@ -43,5 +44,6 @@ def health():
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(inbox.router)
+app.include_router(settings.router)
 app.include_router(whatsapp.router)
 app.include_router(freeswitch.router)
