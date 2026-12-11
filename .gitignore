@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 api/test.db
 web/public/vendor/
+web/public/fonts/

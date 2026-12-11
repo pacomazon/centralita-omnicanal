@@ -3,178 +3,132 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SERVORA CALL CENTER · Consola</title>
-<link rel="stylesheet" href="app.css">
+<title>SERVORA CALL CENTER · Voz, WhatsApp y correo en una sola bandeja</title>
+<meta name="description" content="Centralita virtual omnicanal de Servora: llamadas con Netelip, WhatsApp y correo atendidos desde una sola consola web.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="inicio.css">
 </head>
 <body>
 
-<!-- Inicio de sesión del agente -->
-<section id="login" class="login" hidden>
-  <form id="loginForm" class="card">
-    <h1>SERVORA CALL CENTER</h1>
-    <p class="muted">Voz, WhatsApp y correo en una sola bandeja.</p>
-    <label>Empresa <input name="tenant" autocomplete="organization" required placeholder="p. ej. demo"></label>
-    <label>Extensión <input name="extension" inputmode="numeric" autocomplete="username" required placeholder="101"></label>
-    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary">Entrar</button>
-    <p id="loginError" class="error" role="alert"></p>
-  </form>
-</section>
-
-<!-- Consola -->
-<section id="app" class="app" hidden>
-  <header class="topbar">
-    <strong class="brand">SERVORA CALL CENTER</strong>
-    <span id="who" class="muted"></span>
-    <span class="spacer"></span>
-    <span id="sipState" class="pill" title="Estado del teléfono">Teléfono: desconectado</span>
-    <button id="openSettings" class="ghost" hidden>Ajustes</button>
-    <button id="logout" class="ghost">Salir</button>
-  </header>
-
-  <aside class="sidebar">
-    <div class="tabs" role="tablist">
-      <button data-channel="" class="on">Todo</button>
-      <button data-channel="whatsapp">WhatsApp</button>
-      <button data-channel="email">Correo</button>
-      <button data-channel="voice">Llamadas</button>
-    </div>
-    <div class="row">
-      <select id="statusFilter" aria-label="Estado">
-        <option value="open">Abiertas</option>
-        <option value="closed">Cerradas</option>
-        <option value="all">Todas</option>
-      </select>
-      <span class="spacer"></span>
-      <button id="checkMail" class="ghost" title="Revisar el correo ahora">↻ Correo</button>
-      <button id="newMail" class="ghost">+ Correo</button>
-    </div>
-    <ul id="convList" class="conv-list"></ul>
-  </aside>
-
-  <main class="thread">
-    <div id="threadEmpty" class="empty">Elige una conversación de la izquierda.</div>
-    <div id="threadView" hidden>
-      <header class="thread-head">
-        <div>
-          <div id="tName" class="t-name"></div>
-          <div id="tMeta" class="muted small"></div>
-        </div>
-        <span class="spacer"></span>
-        <button id="tCall" class="ghost">📞 Llamar</button>
-        <button id="tClose" class="ghost">Cerrar conversación</button>
-      </header>
-      <div id="messages" class="messages"></div>
-      <form id="composer" class="composer">
-        <div id="composerSubject" class="muted small"></div>
-        <div class="composer-row">
-          <textarea id="composerBody" rows="2" placeholder="Escribe una respuesta" required></textarea>
-          <button class="primary">Enviar</button>
-        </div>
-        <p id="composerError" class="error"></p>
-      </form>
-      <p id="voiceNote" class="muted small pad" hidden>Las llamadas se responden por teléfono: usa «Llamar».</p>
-    </div>
-  </main>
-
-  <aside class="phone">
-    <h2>Teléfono</h2>
-    <p id="secureWarn" class="error small" hidden>El navegador solo permite el micrófono con https. Abre la consola por https.</p>
-    <div id="callPanel" class="call-panel" hidden>
-      <div id="callWho" class="call-who"></div>
-      <div id="callState" class="muted"></div>
-      <div id="callTimer" class="timer">0:00</div>
-      <div class="row center">
-        <button id="answerBtn" class="primary" hidden>Contestar</button>
-        <button id="muteBtn" class="ghost" hidden>Silenciar</button>
-        <button id="hangupBtn" class="danger">Colgar</button>
-      </div>
-    </div>
-    <input id="dialNumber" class="dial-input" inputmode="tel" placeholder="Número o extensión" autocomplete="off">
-    <div class="keypad">
-      <button>1</button><button>2</button><button>3</button>
-      <button>4</button><button>5</button><button>6</button>
-      <button>7</button><button>8</button><button>9</button>
-      <button>*</button><button>0</button><button>#</button>
-    </div>
-    <button id="callBtn" class="primary wide">Llamar</button>
-    <audio id="remoteAudio" autoplay></audio>
-  </aside>
-</section>
-
-<!-- Correo nuevo -->
-<dialog id="mailDialog">
-  <form id="mailForm" method="dialog" class="card">
-    <h2>Correo nuevo</h2>
-    <label>Para <input name="to" type="email" required></label>
-    <label>Asunto <input name="subject"></label>
-    <label>Mensaje <textarea name="body" rows="8" required></textarea></label>
-    <p id="mailError" class="error"></p>
-    <div class="row">
-      <span class="spacer"></span>
-      <button value="cancel" formnovalidate class="ghost">Cancelar</button>
-      <button id="mailSend" value="send" class="primary">Enviar</button>
-    </div>
-  </form>
-</dialog>
-
-<!-- Ajustes de la empresa (solo administradores) -->
-<dialog id="settingsDialog">
-  <div class="card settings">
-    <div class="row"><h2>Ajustes de la empresa</h2><span class="spacer"></span>
-      <button id="closeSettings" class="ghost" aria-label="Cerrar">✕</button></div>
-
-    <form id="netelipForm" class="settings-block">
-      <h3>Llamadas · cuenta SIP de Netelip</h3>
-      <p class="muted small">La centralita se registra en Netelip con esta cuenta: por ella entran y salen las llamadas.</p>
-      <div class="grid2">
-        <label>Usuario SIP <input name="username" required autocomplete="off"></label>
-        <label>Contraseña SIP <input name="password" type="password" autocomplete="new-password"
-               placeholder="(sin cambios)"></label>
-        <label>Servidor <input name="host" value="sip.netelip.com"></label>
-        <label>Número que se muestra <input name="caller_id" inputmode="tel" placeholder="opcional"></label>
-      </div>
-      <label class="check"><input name="active" type="checkbox" checked> Activa</label>
-      <div class="row"><span id="netelipStatus" class="pill"></span><span class="spacer"></span>
-        <button class="primary">Guardar</button></div>
-      <p id="netelipMsg" class="error"></p>
-    </form>
-
-    <form id="emailForm" class="settings-block">
-      <h3>Correo · buzón de la empresa</h3>
-      <div class="grid2">
-        <label>Dirección <input name="address" type="email" required></label>
-        <label>Nombre del remitente <input name="display_name"></label>
-        <label>Usuario <input name="username" required autocomplete="off"></label>
-        <label>Contraseña <input name="password" type="password" autocomplete="new-password" placeholder="(sin cambios)"></label>
-        <label>Servidor IMAP <input name="imap_host" required></label>
-        <label>Puerto y seguridad IMAP <span class="row"><input name="imap_port" type="number" value="993">
-          <select name="imap_security"><option value="ssl">SSL</option><option value="starttls">STARTTLS</option><option value="none">Ninguna</option></select></span></label>
-        <label>Servidor SMTP <input name="smtp_host" required></label>
-        <label>Puerto y seguridad SMTP <span class="row"><input name="smtp_port" type="number" value="587">
-          <select name="smtp_security"><option value="starttls">STARTTLS</option><option value="ssl">SSL</option><option value="none">Ninguna</option></select></span></label>
-      </div>
-      <div class="row"><span id="emailStatus" class="pill"></span><span class="spacer"></span>
-        <button class="primary">Guardar y probar</button></div>
-      <p id="emailMsg" class="error"></p>
-    </form>
-
-    <section id="waBlock" class="settings-block">
-      <h3>WhatsApp · vincular por QR</h3>
-      <p class="muted small">En el móvil de la empresa: WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo,
-        y escanea el código. Los mensajes llegan a la bandeja y se responden desde aquí.</p>
-      <p class="muted small warn">No es la vía oficial de WhatsApp: úsalo para pruebas o volúmenes pequeños.
-        WhatsApp puede bloquear números que envían mucho o a desconocidos.</p>
-      <img id="waQr" alt="Código QR de WhatsApp" hidden>
-      <div class="row"><span id="waStatus" class="pill"></span><span class="spacer"></span>
-        <button id="waLogout" class="ghost" type="button" hidden>Desvincular</button>
-        <button id="waStart" class="primary" type="button">Mostrar QR</button></div>
-      <p id="waMsg" class="error"></p>
-    </section>
+<header class="nav">
+  <div class="wrap nav-in">
+    <a href="./" class="nav-logo"><img src="brand/logo-light.svg" alt="SERVORA CALL CENTER" width="210" height="45"></a>
+    <nav class="nav-links">
+      <a href="#canales">Canales</a>
+      <a href="#funciones">Funciones</a>
+      <a href="#como">Cómo funciona</a>
+    </nav>
+    <a class="btn btn-light" href="consola">Entrar a la consola</a>
   </div>
-</dialog>
+</header>
 
-<script src="vendor/jssip.min.js"></script>
-<script src="app.js"></script>
+<section class="hero">
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <span class="eyebrow">Centralita virtual omnicanal</span>
+      <h1>Todas las conversaciones de tus clientes, <span class="grad">en una sola bandeja</span>.</h1>
+      <p class="lead">Llamadas con Netelip, WhatsApp y correo electrónico atendidos por tu equipo desde el navegador.
+        Sin teléfonos físicos, sin instalar nada y con el historial de cada cliente en un único sitio.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="consola">Entrar a la consola</a>
+        <a class="btn btn-ghost" href="#canales">Ver qué incluye</a>
+      </div>
+      <ul class="hero-points">
+        <li>Softphone en el navegador</li>
+        <li>WhatsApp vinculado por QR</li>
+        <li>Alojado en nuestro CPD</li>
+      </ul>
+    </div>
+
+    <!-- Vista previa de la consola, dibujada con HTML -->
+    <div class="mock" aria-hidden="true">
+      <div class="mock-bar"><img src="brand/logo-mark.svg" alt="" width="22" height="22"><b>Consola</b><span class="dot ok"></span><small>Teléfono listo</small></div>
+      <div class="mock-body">
+        <ul class="mock-list">
+          <li class="sel"><span class="tag wa">WhatsApp</span><b>Marta López</b><small>¿Tenéis cita el lunes?</small></li>
+          <li><span class="tag mail">Correo</span><b>Factura de noviembre</b><small>Adjunto la factura…</small></li>
+          <li><span class="tag voice">Llamada</span><b>+34 600 111 222</b><small>Atendida · 3:42</small></li>
+          <li><span class="tag wa">WhatsApp</span><b>Jorge Ruiz</b><small>Gracias, perfecto</small></li>
+        </ul>
+        <div class="mock-thread">
+          <p class="b in">Hola, ¿tenéis cita el lunes por la mañana?</p>
+          <p class="b out">¡Hola Marta! Sí, a las 10:00 o a las 11:30.</p>
+          <p class="b in">A las 10 me viene genial 🙌</p>
+          <div class="mock-call"><span class="ring"></span><div><b>Llamada entrante</b><small>+34 910 000 001</small></div><span class="ans">Contestar</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="canales" class="section">
+  <div class="wrap">
+    <h2 class="h2">Tres canales, un mismo equipo</h2>
+    <p class="sub">Cada mensaje o llamada queda en la ficha del cliente, la atienda quien la atienda.</p>
+    <div class="cards3">
+      <article class="card">
+        <div class="ico voice"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z"/></svg></div>
+        <h3>Llamadas con Netelip</h3>
+        <p>Tus números de siempre, con la calidad del operador. Se atiende y se llama desde el navegador, con desvío a todo el equipo y registro de cada llamada.</p>
+      </article>
+      <article class="card">
+        <div class="ico wa"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.1.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg></div>
+        <h3>WhatsApp</h3>
+        <p>Vincula el WhatsApp de la empresa escaneando un QR y responde desde la consola. Para grandes volúmenes, conexión oficial con Meta.</p>
+      </article>
+      <article class="card">
+        <div class="ico mail"><svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 7.2L4 7.3V17h16V7.3zM5.3 7 12 11l6.7-4z"/></svg></div>
+        <h3>Correo electrónico</h3>
+        <p>Conecta el buzón de la empresa por IMAP y SMTP. Los correos entran como conversaciones y las respuestas salen en el mismo hilo.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="funciones" class="section alt">
+  <div class="wrap feat">
+    <div>
+      <h2 class="h2 left">Pensado para el día a día de tu equipo</h2>
+      <p class="sub left">Lo que necesita un call center pequeño o mediano, sin la complejidad de uno grande.</p>
+    </div>
+    <ul class="feat-list">
+      <li><b>Bandeja unificada</b><span>Filtra por canal y estado, abre, responde y cierra conversaciones.</span></li>
+      <li><b>Softphone WebRTC</b><span>Llamar, contestar, silenciar y colgar desde el navegador, con aviso de llamada entrante.</span></li>
+      <li><b>Ficha del cliente</b><span>Llamadas, WhatsApp y correos del mismo contacto, juntos.</span></li>
+      <li><b>Ajustes sin técnicos</b><span>El administrador conecta Netelip, WhatsApp y el correo desde la propia consola.</span></li>
+      <li><b>Multiempresa</b><span>Cada cliente con sus agentes, extensiones, números y datos separados.</span></li>
+      <li><b>En nuestro CPD</b><span>La plataforma corre en nuestros servidores, no en una nube de terceros.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="como" class="section">
+  <div class="wrap">
+    <h2 class="h2">En marcha en tres pasos</h2>
+    <p class="sub">Sin instalaciones ni centralitas físicas: todo se configura desde el navegador.</p>
+    <ol class="steps">
+      <li><span>1</span><h3>Damos de alta tu empresa</h3><p>Creamos tu espacio, tus agentes y sus extensiones.</p></li>
+      <li><span>2</span><h3>Conectas tus canales</h3><p>Cuenta SIP de Netelip, QR de WhatsApp y buzón de correo, desde Ajustes.</p></li>
+      <li><span>3</span><h3>Tu equipo atiende</h3><p>Cada agente entra con su extensión y empieza a responder.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap cta-in">
+    <h2>¿Ya tienes cuenta?</h2>
+    <p>Entra con tu empresa, tu extensión y tu contraseña.</p>
+    <a class="btn btn-light" href="consola">Entrar a la consola</a>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <img src="brand/logo.svg" alt="SERVORA CALL CENTER" width="180" height="38">
+    <span>Una solución de la familia Servora · Voz con Netelip</span>
+  </div>
+</footer>
+
 </body>
 </html>

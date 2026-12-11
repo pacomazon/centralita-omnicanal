@@ -6,6 +6,10 @@ RUN npm init -y >/dev/null \
  && echo 'window.JsSIP = require("jssip");' > entry.js \
  && npx esbuild entry.js --bundle --minify --format=iife --platform=browser --outfile=jssip.min.js \
  && cp node_modules/jssip/LICENSE.md JSSIP-LICENSE.md
+# Tipografía corporativa (Poppins, SIL OFL 1.1), servida localmente
+RUN npm install --no-audit --no-fund @fontsource/poppins@5.3.1 \
+ && mkdir fonts && for w in 400 600 700 800; do cp node_modules/@fontsource/poppins/files/poppins-latin-$w-normal.woff2 fonts/; done \
+ && cp node_modules/@fontsource/poppins/LICENSE fonts/POPPINS-LICENSE.txt
 
 FROM nginx:1.27-alpine
 RUN apk add --no-cache openssl
@@ -15,3 +19,4 @@ COPY selfsigned-cert.sh /docker-entrypoint.d/05-selfsigned-cert.sh
 RUN chmod 755 /docker-entrypoint.d/05-selfsigned-cert.sh
 COPY public/ /usr/share/nginx/html/
 COPY --from=jssip /b/jssip.min.js /b/JSSIP-LICENSE.md /usr/share/nginx/html/vendor/
+COPY --from=jssip /b/fonts/ /usr/share/nginx/html/fonts/

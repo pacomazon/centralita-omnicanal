@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERVORA CALL CENTER · Consola</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Inicio de sesión del agente -->
+<section id="login" class="login" hidden>
+  <div class="login-art">
+    <img src="brand/logo-light.svg" alt="SERVORA CALL CENTER" width="215" height="46">
+    <div>
+      <h2>Tus llamadas, WhatsApp y correos en una sola bandeja.</h2>
+      <p>Atiende a tus clientes desde el navegador, con el historial de cada uno siempre a mano.</p>
+      <ul><li>Llamadas con Netelip</li><li>WhatsApp de la empresa</li><li>Correo en el mismo hilo</li></ul>
+    </div>
+    <p class="small">Una solución de la familia Servora</p>
+  </div>
+  <div class="login-side">
+  <form id="loginForm" class="card">
+    <h1>Entrar a la consola</h1>
+    <p class="muted">Usa tu empresa, tu extensión y tu contraseña.</p>
+    <label>Empresa <input name="tenant" autocomplete="organization" required placeholder="p. ej. demo"></label>
+    <label>Extensión <input name="extension" inputmode="numeric" autocomplete="username" required placeholder="101"></label>
+    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Entrar</button>
+    <p id="loginError" class="error" role="alert"></p>
+    <a class="back" href="./">← Volver al inicio</a>
+  </form>
+  </div>
+</section>
+
+<!-- Consola -->
+<section id="app" class="app" hidden>
+  <header class="topbar">
+    <a class="brand" href="./" title="Inicio"><img src="brand/logo-light.svg" alt="SERVORA CALL CENTER" width="160" height="34"></a>
+    <span id="who" class="muted"></span>
+    <span class="spacer"></span>
+    <span id="sipState" class="pill" title="Estado del teléfono">Teléfono: desconectado</span>
+    <button id="openSettings" class="ghost" hidden>Ajustes</button>
+    <button id="logout" class="ghost">Salir</button>
+  </header>
+
+  <aside class="sidebar">
+    <div class="tabs" role="tablist">
+      <button data-channel="" class="on">Todo</button>
+      <button data-channel="whatsapp">WhatsApp</button>
+      <button data-channel="email">Correo</button>
+      <button data-channel="voice">Llamadas</button>
+    </div>
+    <div class="row">
+      <select id="statusFilter" aria-label="Estado">
+        <option value="open">Abiertas</option>
+        <option value="closed">Cerradas</option>
+        <option value="all">Todas</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="checkMail" class="ghost" title="Revisar el correo ahora">↻ Correo</button>
+      <button id="newMail" class="ghost">+ Correo</button>
+    </div>
+    <ul id="convList" class="conv-list"></ul>
+  </aside>
+
+  <main class="thread">
+    <div id="threadEmpty" class="empty">Elige una conversación de la izquierda.</div>
+    <div id="threadView" hidden>
+      <header class="thread-head">
+        <div>
+          <div id="tName" class="t-name"></div>
+          <div id="tMeta" class="muted small"></div>
+        </div>
+        <span class="spacer"></span>
+        <button id="tCall" class="ghost">📞 Llamar</button>
+        <button id="tClose" class="ghost">Cerrar conversación</button>
+      </header>
+      <div id="messages" class="messages"></div>
+      <form id="composer" class="composer">
+        <div id="composerSubject" class="muted small"></div>
+        <div class="composer-row">
+          <textarea id="composerBody" rows="2" placeholder="Escribe una respuesta" required></textarea>
+          <button class="primary">Enviar</button>
+        </div>
+        <p id="composerError" class="error"></p>
+      </form>
+      <p id="voiceNote" class="muted small pad" hidden>Las llamadas se responden por teléfono: usa «Llamar».</p>
+    </div>
+  </main>
+
+  <aside class="phone">
+    <h2>Teléfono</h2>
+    <p id="secureWarn" class="error small" hidden>El navegador solo permite el micrófono con https. Abre la consola por https.</p>
+    <div id="callPanel" class="call-panel" hidden>
+      <div id="callWho" class="call-who"></div>
+      <div id="callState" class="muted"></div>
+      <div id="callTimer" class="timer">0:00</div>
+      <div class="row center">
+        <button id="answerBtn" class="primary" hidden>Contestar</button>
+        <button id="muteBtn" class="ghost" hidden>Silenciar</button>
+        <button id="hangupBtn" class="danger">Colgar</button>
+      </div>
+    </div>
+    <input id="dialNumber" class="dial-input" inputmode="tel" placeholder="Número o extensión" autocomplete="off">
+    <div class="keypad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button>*</button><button>0</button><button>#</button>
+    </div>
+    <button id="callBtn" class="primary wide">Llamar</button>
+    <audio id="remoteAudio" autoplay></audio>
+  </aside>
+</section>
+
+<!-- Correo nuevo -->
+<dialog id="mailDialog">
+  <form id="mailForm" method="dialog" class="card">
+    <h2>Correo nuevo</h2>
+    <label>Para <input name="to" type="email" required></label>
+    <label>Asunto <input name="subject"></label>
+    <label>Mensaje <textarea name="body" rows="8" required></textarea></label>
+    <p id="mailError" class="error"></p>
+    <div class="row">
+      <span class="spacer"></span>
+      <button value="cancel" formnovalidate class="ghost">Cancelar</button>
+      <button id="mailSend" value="send" class="primary">Enviar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ajustes de la empresa (solo administradores) -->
+<dialog id="settingsDialog">
+  <div class="card settings">
+    <div class="row"><h2>Ajustes de la empresa</h2><span class="spacer"></span>
+      <button id="closeSettings" class="ghost" aria-label="Cerrar">✕</button></div>
+
+    <form id="netelipForm" class="settings-block">
+      <h3>Llamadas · cuenta SIP de Netelip</h3>
+      <p class="muted small">La centralita se registra en Netelip con esta cuenta: por ella entran y salen las llamadas.</p>
+      <div class="grid2">
+        <label>Usuario SIP <input name="username" required autocomplete="off"></label>
+        <label>Contraseña SIP <input name="password" type="password" autocomplete="new-password"
+               placeholder="(sin cambios)"></label>
+        <label>Servidor <input name="host" value="sip.netelip.com"></label>
+        <label>Número que se muestra <input name="caller_id" inputmode="tel" placeholder="opcional"></label>
+      </div>
+      <label class="check"><input name="active" type="checkbox" checked> Activa</label>
+      <div class="row"><span id="netelipStatus" class="pill"></span><span class="spacer"></span>
+        <button class="primary">Guardar</button></div>
+      <p id="netelipMsg" class="error"></p>
+    </form>
+
+    <form id="emailForm" class="settings-block">
+      <h3>Correo · buzón de la empresa</h3>
+      <div class="grid2">
+        <label>Dirección <input name="address" type="email" required></label>
+        <label>Nombre del remitente <input name="display_name"></label>
+        <label>Usuario <input name="username" required autocomplete="off"></label>
+        <label>Contraseña <input name="password" type="password" autocomplete="new-password" placeholder="(sin cambios)"></label>
+        <label>Servidor IMAP <input name="imap_host" required></label>
+        <label>Puerto y seguridad IMAP <span class="row"><input name="imap_port" type="number" value="993">
+          <select name="imap_security"><option value="ssl">SSL</option><option value="starttls">STARTTLS</option><option value="none">Ninguna</option></select></span></label>
+        <label>Servidor SMTP <input name="smtp_host" required></label>
+        <label>Puerto y seguridad SMTP <span class="row"><input name="smtp_port" type="number" value="587">
+          <select name="smtp_security"><option value="starttls">STARTTLS</option><option value="ssl">SSL</option><option value="none">Ninguna</option></select></span></label>
+      </div>
+      <div class="row"><span id="emailStatus" class="pill"></span><span class="spacer"></span>
+        <button class="primary">Guardar y probar</button></div>
+      <p id="emailMsg" class="error"></p>
+    </form>
+
+    <section id="waBlock" class="settings-block">
+      <h3>WhatsApp · vincular por QR</h3>
+      <p class="muted small">En el móvil de la empresa: WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo,
+        y escanea el código. Los mensajes llegan a la bandeja y se responden desde aquí.</p>
+      <p class="muted small warn">No es la vía oficial de WhatsApp: úsalo para pruebas o volúmenes pequeños.
+        WhatsApp puede bloquear números que envían mucho o a desconocidos.</p>
+      <img id="waQr" alt="Código QR de WhatsApp" hidden>
+      <div class="row"><span id="waStatus" class="pill"></span><span class="spacer"></span>
+        <button id="waLogout" class="ghost" type="button" hidden>Desvincular</button>
+        <button id="waStart" class="primary" type="button">Mostrar QR</button></div>
+      <p id="waMsg" class="error"></p>
+    </section>
+  </div>
+</dialog>
+
+<script src="vendor/jssip.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

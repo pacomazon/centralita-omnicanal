@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="300" height="64" role="img" aria-label="Servora Call Center">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset=".55" stop-color="#4F46E5"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE7FF"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <path d="M43 19H25a5 5 0 0 0-5 5v1a5 5 0 0 0 5 5h14a5 5 0 0 1 5 5v1a5 5 0 0 1-5 5H21" fill="none" stroke="url(#s)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="49" cy="19" r="3.6" fill="#5EEAD4"/><circle cx="49" cy="19" r="6.5" fill="none" stroke="#5EEAD4" stroke-opacity=".45" stroke-width="1.5"/>
+  <text x="80" y="35" font-family="Poppins,Montserrat,Segoe UI,Helvetica,Arial,sans-serif" font-size="27" font-weight="800" letter-spacing="3" fill="#FFFFFF">SERVORA</text>
+  <text x="81" y="54" font-family="Poppins,Montserrat,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" letter-spacing="5.2" fill="#5EEAD4">CALL CENTER</text>
+</svg>
