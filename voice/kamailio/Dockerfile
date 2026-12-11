@@ -9,7 +9,7 @@ RUN PUBLIC_IP=203.0.113.10 NETELIP_HOST=sip.example.net NETELIP_NETWORKS=198.51.
               -e "s|{{NETELIP_NETWORKS}}|$NETELIP_NETWORKS|g" -e "s|{{RTPENGINE_HOST}}|$RTPENGINE_HOST|g" \
               /etc/kamailio/kamailio.cfg.tpl > /tmp/check.cfg \
            && sed -i "s|/etc/kamailio/dispatcher.list|/tmp/ds.list|" /tmp/check.cfg \
-           && echo "1 sip:127.0.0.1:5080 0 0" > /tmp/ds.list \
+           && echo "1 sip:127.0.0.1:5090 0 0" > /tmp/ds.list \
            && kamailio -c -f /tmp/check.cfg'
 EXPOSE 5060/udp 5060/tcp
 ENTRYPOINT ["/etc/kamailio/entrypoint.sh"]

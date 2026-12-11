@@ -13,7 +13,7 @@ Planteamiento de producto: ver el documento "Centralita virtual omnicanal con Ne
    ┌──────────── red del host ────────────┐      ┌──────────── red interna ───────────┐
    │ Kamailio :5060   SBC, reparte llamadas │      │ web (nginx) :8080  consola + /api   │
    │ rtpengine        ancla el audio        │      │ api (FastAPI) :8000 multi-cliente   │
-   │ FreeSWITCH :5070 agentes / :5080 troncal│◀────▶│ postgres                            │
+   │ FreeSWITCH :5070 agentes / :5090 troncal│◀────▶│ postgres                            │
    │            :5066 WebSocket (softphone) │ xml  └─────────────────────────────────────┘
    │ coturn :3478     TURN para WebRTC      │ curl
    └────────────────────────────────────────┘
@@ -27,12 +27,12 @@ Planteamiento de producto: ver el documento "Centralita virtual omnicanal con Ne
 | --- | --- | --- |
 | kamailio | host | 5060 UDP/TCP (público, solo IPs de Netelip) |
 | rtpengine | host | 40000-49999 UDP (público), 22222 control (solo local) |
-| freeswitch | host | 5070 (agentes), 5080 (solo desde Kamailio), 5066 WebSocket (vía nginx), 20000-29999 UDP RTP |
+| freeswitch | host | 5070 (agentes), 5090 (solo desde Kamailio), 5066 WebSocket (vía nginx), 20000-29999 UDP RTP |
 | coturn | host | 3478 UDP/TCP, 50000-50999 UDP |
 | web | interna | `HTTP_PORT` (8080 por defecto) |
 | api | interna | 127.0.0.1:8000 (solo local) |
 
-**Cortafuegos del CPD:** abrir hacia Internet 5060 (solo desde Netelip), 3478, y los rangos UDP 20000-29999, 40000-49999 y 50000-50999. No abrir 5080, 5070 ni 8000.
+**Cortafuegos del CPD:** abrir hacia Internet 5060 (solo desde Netelip), 3478, y los rangos UDP 20000-29999, 40000-49999 y 50000-50999. No abrir 5090, 5070 ni 8000.
 
 ## Desplegar en Portainer
 

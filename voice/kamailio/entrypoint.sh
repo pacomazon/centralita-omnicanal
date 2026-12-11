@@ -5,7 +5,7 @@ set -eu
 : "${NETELIP_HOST:?Falta NETELIP_HOST (host SIP del troncal de Netelip)}"
 : "${NETELIP_NETWORKS:?Falta NETELIP_NETWORKS (IPs o redes de Netelip, separadas por comas)}"
 RTPENGINE_HOST="${RTPENGINE_HOST:-rtpengine}"
-FREESWITCH_TARGETS="${FREESWITCH_TARGETS:-sip:freeswitch:5080}"
+FREESWITCH_TARGETS="${FREESWITCH_TARGETS:-sip:freeswitch:5090}"
 
 sed -e "s|{{PUBLIC_IP}}|${PUBLIC_IP}|g" \
     -e "s|{{NETELIP_HOST}}|${NETELIP_HOST}|g" \

@@ -73,7 +73,7 @@ services:
       NETELIP_HOST: ${NETELIP_HOST:?Falta NETELIP_HOST}
       NETELIP_NETWORKS: ${NETELIP_NETWORKS:?Falta NETELIP_NETWORKS}
       RTPENGINE_HOST: 127.0.0.1
-      FREESWITCH_TARGETS: sip:${LOCAL_IP:?Falta LOCAL_IP}:5080
+      FREESWITCH_TARGETS: sip:${LOCAL_IP:?Falta LOCAL_IP}:5090
 
   rtpengine:
     image: drachtio/rtpengine:latest

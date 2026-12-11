@@ -1,7 +1,7 @@
 #!KAMAILIO
 #
 # SBC de la centralita: frontera SIP entre el troncal de Netelip y los FreeSWITCH internos.
-#   Netelip  --(SIP, IP autorizada)-->  Kamailio  --(dispatcher)-->  FreeSWITCH (perfil external, :5080)
+#   Netelip  --(SIP, IP autorizada)-->  Kamailio  --(dispatcher)-->  FreeSWITCH (perfil external, :5090)
 #   FreeSWITCH  -->  Kamailio  -->  Netelip            (llamadas salientes)
 # El audio se ancla en rtpengine para que FreeSWITCH no tenga que estar expuesto a Internet.
 #

@@ -8,6 +8,8 @@ RUN set -eux; \
     sed -i 's#<!-- <load module="mod_xml_curl"/> -->#<load module="mod_xml_curl"/>#' autoload_configs/modules.conf.xml; \
     # Kamailio ocupa el 5060: el perfil interno (agentes) pasa al 5070
     sed -i 's#internal_sip_port=5060#internal_sip_port=5070#' vars.xml; \
+    # 5080 suele estar ocupado en servidores compartidos: el perfil del troncal (desde Kamailio) va al 5090
+    sed -i "s#external_sip_port=5080#external_sip_port=5090#" vars.xml; \
     # Multi-cliente: cada cliente es su propio dominio SIP, no se fuerza un dominio único
     sed -i -E '/force-register-domain|force-subscription-domain|force-register-db-domain/d' sip_profiles/internal.xml; \
     # Rango RTP propio, sin solaparse con rtpengine (40000-49999) ni coturn (50000-50999)
