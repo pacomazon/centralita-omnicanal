@@ -55,7 +55,8 @@ services:
     volumes:
       - certificados-web:/etc/nginx/certs
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      # FreeSWITCH (red del host) publica el WebSocket SIP en la IP interna del servidor
+      - "freeswitch-host:${LOCAL_IP:?Falta LOCAL_IP}"
     networks: [interna]
 
   freeswitch:
