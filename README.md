@@ -73,11 +73,28 @@ curl -s "${H[@]}" -d '{"name":"Ana","extension":"101"}' http://SERVIDOR:8080/api
 # WhatsApp: phone_number_id y token de la cuenta de Meta del cliente
 curl -s "${H[@]}" -d '{"phone_number_id":"...","display_number":"34600000001","access_token":"..."}' \
   http://SERVIDOR:8080/api/admin/tenants/1/whatsapp
+# Correo: buzón IMAP/SMTP del cliente (seguridad: ssl | starttls | none)
+curl -s "${H[@]}" -d '{"address":"info@clinica-sol.es","display_name":"Clínica Sol",
+  "imap_host":"imap.ejemplo.es","imap_port":993,"imap_security":"ssl",
+  "smtp_host":"smtp.ejemplo.es","smtp_port":587,"smtp_security":"starttls",
+  "username":"info@clinica-sol.es","password":"..."}' http://SERVIDOR:8080/api/admin/tenants/1/email
 ```
 
 El webhook de WhatsApp en Meta apunta a `https://DOMINIO/api/webhooks/whatsapp` con `WHATSAPP_VERIFY_TOKEN`.
 
-La consola está en `https://DOMINIO/`: se entra con la `api_key` del cliente.
+## Consola unificada
+
+`https://SERVIDOR:8443/` (certificado autofirmado mientras no haya dominio; el navegador solo deja usar
+el micrófono con https). Cada agente entra con **empresa** (slug del cliente), **extensión** y su
+**contraseña SIP**. En una sola pantalla:
+
+- Bandeja con WhatsApp, correo y llamadas, filtrable por canal; responder por WhatsApp o por correo
+  (en el mismo hilo) y escribir correos nuevos.
+- Teléfono en el navegador (JsSIP sobre `/ws` → FreeSWITCH): llamar a extensiones o números, contestar
+  llamadas entrantes, silenciar, DTMF. Cada llamada queda registrada en la ficha del contacto.
+
+Los buzones se revisan cada `EMAIL_POLL_SECONDS` (60 s) y con el botón «↻ Correo». Las integraciones
+pueden seguir usando la `api_key` del cliente en la cabecera `X-Api-Key`.
 
 ## Estado
 
@@ -85,10 +102,11 @@ Hecho en este esqueleto:
 - Modelo multi-cliente (partners, clientes, agentes, números, WhatsApp) y bandeja unificada.
 - WhatsApp entrante y respuestas salientes, con deduplicación y validación de firma.
 - Llamadas entrantes de Netelip a todos los agentes o a una extensión, llamadas internas y salientes con el número del cliente.
-- Consola web mínima de la bandeja.
+- Correo como canal (IMAP entrante, SMTP saliente en hilo).
+- Consola unificada con inicio de sesión de agentes y softphone WebRTC.
 
 Siguiente:
-- Softphone WebRTC en la consola (SIP.js contra `/ws`, con TURN).
-- Email (buzones IMAP/Microsoft 365) como canal de la bandeja.
-- Colas, horarios, IVR y buzón de voz; registro de llamadas (CDR) en la bandeja.
+- TURN en el softphone para agentes fuera de la red interna; registro de llamadas en servidor (CDR).
+- Microsoft 365 / Gmail con OAuth para el correo; adjuntos.
+- Colas, horarios, IVR y buzón de voz.
 - Migraciones con Alembic, usuarios y roles en la consola, alta de WhatsApp por Embedded Signup.
