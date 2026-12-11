@@ -1,0 +1,13 @@
+<configuration name="xml_cdr.conf" description="Registro de llamadas: se envía a la API al colgar (consumo y facturación)">
+  <settings>
+    <param name="url" value="$${centralita_api_url}/freeswitch/cdr"/>
+    <param name="encode" value="true"/>
+    <param name="retries" value="3"/>
+    <param name="delay" value="5"/>
+    <param name="log-b-leg" value="false"/>
+    <param name="prefix-a-leg" value="false"/>
+    <param name="disable-100-continue" value="true"/>
+    <!-- Si la API no responde, el registro se guarda aquí para no perderlo -->
+    <param name="err-log-dir" value="/var/log/freeswitch/xml_cdr"/>
+  </settings>
+</configuration>

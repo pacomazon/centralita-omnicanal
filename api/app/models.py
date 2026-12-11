@@ -38,6 +38,10 @@ class Tenant(Base):
     api_key: Mapped[str] = mapped_column(String(64), unique=True, default=_token)
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(default=_now)
+    # Plan contratado (lo fija el dueño de la plataforma). None = sin límite.
+    max_extensions: Mapped[int | None] = mapped_column()
+    max_numbers: Mapped[int | None] = mapped_column()
+    max_channels: Mapped[int | None] = mapped_column()  # llamadas simultáneas con el exterior
 
     agents: Mapped[list["Agent"]] = relationship(back_populates="tenant")
 
@@ -196,3 +200,18 @@ class PhoneSettings(Base):
     forward_all: Mapped[bool] = mapped_column(default=False)
     forward_all_number: Mapped[str | None] = mapped_column(String(20))
     updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
+
+
+class CallRecord(Base):
+    """Registro de cada llamada (CDR que envía FreeSWITCH al colgar), para consumo y facturación."""
+
+    __tablename__ = "call_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    uuid: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))  # entrante | saliente | interna
+    caller: Mapped[str | None] = mapped_column(String(40))
+    destination: Mapped[str | None] = mapped_column(String(40))
+    started_at: Mapped[datetime] = mapped_column(index=True)
+    billsec: Mapped[int] = mapped_column(default=0)  # segundos hablados
+    hangup_cause: Mapped[str | None] = mapped_column(String(40))

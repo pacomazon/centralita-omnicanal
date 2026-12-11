@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from .. import voz
-from ..models import Agent, Contact, NetelipTrunk, PhoneNumber, PhoneSettings, Tenant
+from ..models import Agent, CallRecord, Contact, NetelipTrunk, PhoneNumber, PhoneSettings, Tenant
 
 router = APIRouter(prefix="/freeswitch", tags=["freeswitch"])
 
@@ -221,7 +221,8 @@ def inbound(db: Session, destination: str, caller: str = "") -> str:
         return _dialplan("public", [("respond", "480")])
     ps = phone_settings(db, tenant)
     head = [("set", f"domain_name={tenant.slug}"), ("set", f"tenant_id={tenant.id}"),
-            ("set", "hangup_after_bridge=true"), ("set", "continue_on_fail=true")]
+            ("set", "centralita_tipo=entrante"), ("set", "hangup_after_bridge=true"),
+            ("set", "continue_on_fail=true")] + channel_limit(tenant)
     # Nombre de la agenda: lo ven la consola y los teléfonos antes de descolgar
     who = normalize_number(caller)
     if who:
@@ -270,6 +271,13 @@ def inbound(db: Session, destination: str, caller: str = "") -> str:
                                        ("bridge", _agents_dial_string(tenant, agents))] + fallback)
 
 
+def channel_limit(tenant: Tenant) -> list[tuple[str, str]]:
+    """Llamadas simultáneas con el exterior según el plan. Si se supera, FreeSWITCH pide 'limit_exceeded'."""
+    if tenant.max_channels is None:
+        return []
+    return [("limit", f"hash {tenant.slug} externas {max(0, tenant.max_channels)}")]
+
+
 def outbound(db: Session, context: str, destination: str) -> str:
     tenant = db.scalar(select(Tenant).where(Tenant.slug == context, Tenant.active.is_(True)))
     if tenant is None:
@@ -282,11 +290,14 @@ def outbound(db: Session, context: str, destination: str) -> str:
                                               Agent.active.is_(True)))
         if agent is None:
             return _dialplan(context, [("respond", "404")])
-        return _dialplan(context, head + extension_actions(db, tenant, agent, 30))
+        return _dialplan(context, head + [("set", "centralita_tipo=interna")]
+                         + extension_actions(db, tenant, agent, 30))
     ext = external_actions(db, tenant, destination)
     if ext is None:
         return _dialplan(context, [("respond", "403")])
-    return _dialplan(context, head + ext)
+    return _dialplan(context, head + [("set", "centralita_tipo=saliente"),
+                                      ("set", f"centralita_destino={normalize_number(destination)}")]
+                     + channel_limit(tenant) + ext)
 
 
 @router.post("/xml")
@@ -300,10 +311,49 @@ async def xml_curl(request: Request, db: Session = Depends(get_db)):
     if section == "dialplan":
         context = str(form.get("Hunt-Context") or form.get("Caller-Context") or "")
         destination = str(form.get("Hunt-Destination-Number") or form.get("Caller-Destination-Number") or "")
+        if destination == "limit_exceeded":  # se ha superado el cupo de llamadas simultáneas del plan
+            return _xml(_dialplan(context or "public", [("respond", "486 Busy Here")]))
         if context == "public":
             return _xml(inbound(db, destination, str(form.get("Caller-Caller-ID-Number") or "")))
         return _xml(outbound(db, context, destination))
     return _xml(NOT_FOUND)
+
+
+def _cdr_fields(xml_text: str) -> dict:
+    import xml.etree.ElementTree as ET
+    from urllib.parse import unquote
+
+    root = ET.fromstring(xml_text)
+    node = root.find("variables")
+    return {} if node is None else {c.tag: unquote(c.text or "") for c in node}
+
+
+@router.post("/cdr")
+async def cdr(request: Request, db: Session = Depends(get_db)):
+    """FreeSWITCH (mod_xml_cdr) envía aquí cada llamada al colgar. Solo cuenta la pata A marcada por el plan."""
+    form = await request.form()
+    raw = form.get("cdr") or (await request.body()).decode(errors="replace")
+    try:
+        v = _cdr_fields(str(raw))
+    except Exception:
+        return {"stored": False, "reason": "xml"}
+    kind, tenant_id, uuid = v.get("centralita_tipo"), v.get("tenant_id"), v.get("uuid")
+    if kind not in ("entrante", "saliente", "interna") or not (tenant_id or "").isdigit() or not uuid:
+        return {"stored": False}
+    if db.scalar(select(CallRecord.id).where(CallRecord.uuid == uuid)):
+        return {"stored": False, "reason": "duplicada"}
+    try:
+        started = datetime.fromtimestamp(int(v.get("start_epoch") or 0), timezone.utc)
+        billsec = int(v.get("billsec") or 0)
+    except ValueError:
+        started, billsec = datetime.now(timezone.utc), 0
+    dest = v.get("centralita_destino") or v.get("destination_number") or ""
+    db.add(CallRecord(tenant_id=int(tenant_id), uuid=uuid[:64], kind=kind,
+                      caller=(v.get("caller_id_number") or "")[:40], destination=dest[:40],
+                      started_at=started, billsec=max(0, billsec),
+                      hangup_cause=(v.get("hangup_cause") or "")[:40]))
+    db.commit()
+    return {"stored": True}
 
 
 @router.get("/gateways/version", response_class=PlainTextResponse)

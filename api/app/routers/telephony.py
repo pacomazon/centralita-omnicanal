@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import voz
+from .. import plan, voz
 from ..config import get_settings
 from ..db import get_db
 from ..models import Agent, Conversation, Message, PhoneNumber, PhoneSettings, Tenant
@@ -118,7 +118,7 @@ def get_telephony(admin: Agent = Depends(current_admin), db: Session = Depends(g
     t = admin.tenant
     numbers = db.scalars(select(PhoneNumber).where(PhoneNumber.tenant_id == t.id).order_by(PhoneNumber.id))
     agents = db.scalars(select(Agent).where(Agent.tenant_id == t.id).order_by(Agent.extension))
-    return {"settings": _settings_out(phone_settings(db, t), t),
+    return {"settings": _settings_out(phone_settings(db, t), t), "plan": plan.usage(db, t),
             "extensions": [_ext_out(a, t) for a in agents],
             "numbers": [{"id": n.id, "number": n.e164, "destination": n.destination} for n in numbers]}
 
@@ -202,6 +202,7 @@ def add_extension(data: ExtensionIn, admin: Agent = Depends(current_admin), db: 
     t = admin.tenant
     if db.scalar(select(Agent.id).where(Agent.tenant_id == t.id, Agent.extension == data.extension)):
         raise HTTPException(409, "Esa extensión ya existe")
+    plan.check_extension(db, t)
     a = Agent(tenant_id=t.id, name=data.name, extension=data.extension, email=data.email, role=data.role)
     db.add(a)
     db.commit()
@@ -221,6 +222,8 @@ def patch_extension(agent_id: int, data: ExtensionPatch, admin: Agent = Depends(
     fields = data.model_dump(exclude_unset=True)
     if a.id == admin.id and (fields.get("role") == "agent" or fields.get("active") is False):
         raise HTTPException(422, "No puedes quitarte a ti mismo el acceso de administrador")
+    if fields.get("active") is True and not a.active:
+        plan.check_extension(db, admin.tenant)
     if "forward_number" in fields:
         fields["forward_number"] = _num(fields["forward_number"])
     mode = fields.get("forward_mode", a.forward_mode)
@@ -251,6 +254,7 @@ def add_number(data: NumberIn, admin: Agent = Depends(current_admin), db: Sessio
     if not e164 or len(e164) < 9:
         raise HTTPException(422, "Número no válido")
     _check_dest(db, admin, data.destination)
+    plan.check_number(db, admin.tenant)
     n = PhoneNumber(tenant_id=admin.tenant_id, e164=e164, destination=data.destination)
     db.add(n)
     try:

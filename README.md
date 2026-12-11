@@ -138,3 +138,11 @@ Siguiente:
 - Microsoft 365 / Gmail con OAuth para el correo; adjuntos.
 - Colas, horarios, IVR y buzón de voz.
 - Migraciones con Alembic, usuarios y roles en la consola, alta de WhatsApp por Embedded Signup.
+
+## Planes y facturación
+
+Cada cliente tiene un plan con tres cupos independientes (vacío = sin límite): **extensiones**, **números** y **llamadas a la vez** (canales externos simultáneos; FreeSWITCH rechaza con «ocupado» la que se pase).
+El cliente ve su uso en la consola (Telefonía) y no puede pasar de su plan.
+
+El dueño de la plataforma lo gestiona en **/plataforma** con la clave `ADMIN_API_KEY`: alta de clientes con su primer administrador, cupos, activar/desactivar y el **consumo del mes** (extensiones, números y minutos salientes/entrantes/internos) descargable en CSV para facturar.
+Los minutos salen del registro de llamadas que FreeSWITCH envía al terminar cada una (`mod_xml_cdr` → `/freeswitch/cdr`).

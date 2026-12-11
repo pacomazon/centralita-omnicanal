@@ -255,3 +255,5 @@ label.check input { width: auto; }
 .ext-call:hover { background: #d1f0dc; }
 .msg.call.vm { background: #fff7e6; color: #92400e; }
 .vm-play { padding: 2px 10px; border-radius: 99px; border: 0; background: #fff; color: #92400e; font-size: 12px; font-weight: 600; }
+.plan-usage { display: inline-flex; gap: 14px; font-size: 12.5px; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; }
+.plan-usage b { color: var(--ink); font-weight: 600; }

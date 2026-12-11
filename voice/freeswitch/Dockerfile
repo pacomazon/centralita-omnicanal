@@ -6,6 +6,11 @@ RUN set -eux; \
     cd /etc/freeswitch; \
     # mod_xml_curl activado
     sed -i 's#<!-- <load module="mod_xml_curl"/> -->#<load module="mod_xml_curl"/>#' autoload_configs/modules.conf.xml; \
+    # Registro de llamadas hacia la API (consumo por cliente para facturar)
+    sed -i 's#<!-- <load module="mod_xml_cdr"/> -->#<load module="mod_xml_cdr"/>#' autoload_configs/modules.conf.xml; \
+    grep -q '<load module="mod_xml_cdr"/>' autoload_configs/modules.conf.xml || \
+      sed -i 's#<load module="mod_xml_curl"/>#<load module="mod_xml_curl"/>\n    <load module="mod_xml_cdr"/>#' autoload_configs/modules.conf.xml; \
+    mkdir -p /var/log/freeswitch/xml_cdr; \
     # Kamailio ocupa el 5060: el perfil interno (agentes) pasa al 5070
     sed -i 's#internal_sip_port=5060#internal_sip_port=5070#' vars.xml; \
     # 5080 suele estar ocupado en servidores compartidos: el perfil del troncal (desde Kamailio) va al 5090

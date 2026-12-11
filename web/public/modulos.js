@@ -288,6 +288,12 @@ async function loadTelephony() {
   $("hoursGrid").innerHTML = DAYS.map((_, i) => hoursRow(i, empty ? (i < 5 ? def : []) : s.hours[String(i)])).join("");
   setPill($("openNow"), s.forward_all ? "Desvío activo" : s.open_now ? "Abierto ahora" : "Cerrado ahora",
           s.forward_all ? "" : s.open_now ? "ok" : "bad");
+  const pl = tel.plan;
+  const q = (u, label) => `<span title="${label} del plan">${label}: <b>${u.used}${u.max == null ? "" : ` de ${u.max}`}</b></span>`;
+  $("planUsage").innerHTML = q(pl.extensions, "Extensiones") + q(pl.numbers, "Números") +
+    (pl.channels.max == null ? "" : `<span>Llamadas a la vez: <b>${pl.channels.max}</b></span>`);
+  $("newExtBtn").disabled = pl.extensions.max != null && pl.extensions.used >= pl.extensions.max;
+  $("newExtBtn").title = $("newExtBtn").disabled ? "Has llegado al máximo de extensiones de tu plan" : "";
   renderPrompts(s.prompts);
   renderExtensions();
   renderNumbers();

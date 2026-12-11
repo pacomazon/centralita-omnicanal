@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SERVORA CALL CENTER · Plataforma</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+<style>
+  body { background: var(--soft); }
+  .pf-top { display: flex; align-items: center; gap: 14px; padding: 12px 28px; background: var(--side); color: var(--side-fg); }
+  .pf-top img { height: 34px; }
+  .pf-top .spacer { flex: 1; }
+  .pf-top button { color: #fff; border-color: #ffffff33; background: transparent; }
+  .pf { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; display: grid; gap: 16px; }
+  .pf h1 { margin: 0; font-size: 22px; }
+  .pf .num { width: 80px; padding: 5px 8px; }
+  .pf td small { color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .kpi span { color: var(--muted); font-size: 12.5px; }
+  .kpi b { display: block; font: 700 24px var(--head); color: var(--navy); margin-top: 2px; }
+  .lock { min-height: calc(100vh - 58px); display: grid; place-items: center; }
+  .creds { background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; }
+  .creds code { background: #fff; padding: 2px 6px; border-radius: 6px; }
+  .over { color: var(--danger); font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="pf-top">
+  <img src="brand/logo-light.svg" alt="SERVORA CALL CENTER" width="160" height="34">
+  <span>Panel de plataforma</span>
+  <span class="spacer"></span>
+  <button id="pfLogout" class="ghost" hidden>Salir</button>
+</header>
+
+<section id="pfLock" class="lock">
+  <form id="pfKeyForm" class="card">
+    <h1>Panel de plataforma</h1>
+    <p class="muted">Solo para el dueño de la plataforma. Escribe la clave de administración (ADMIN_API_KEY del stack).</p>
+    <label>Clave de administración <input id="pfKey" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Entrar</button>
+    <p id="pfKeyErr" class="error"></p>
+  </form>
+</section>
+
+<main id="pfMain" class="pf" hidden>
+  <div class="kpis">
+    <div class="kpi"><span>Clientes activos</span><b id="kClients">–</b></div>
+    <div class="kpi"><span>Extensiones en uso</span><b id="kExt">–</b></div>
+    <div class="kpi"><span>Números en uso</span><b id="kNum">–</b></div>
+    <div class="kpi"><span>Minutos salientes del mes</span><b id="kMin">–</b></div>
+  </div>
+
+  <section class="panel">
+    <div class="row"><h2>Clientes y planes</h2><span class="spacer"></span>
+      <button id="pfNewBtn" class="soft-btn">+ Nuevo cliente</button></div>
+    <p class="muted small">Deja un cupo vacío para «sin límite». El cliente no puede pasar de su plan: la consola le avisa de que contacte con su proveedor.</p>
+    <form id="pfNew" class="grid2" hidden>
+      <label>Nombre de la empresa <input name="name" required></label>
+      <label>Identificador (minúsculas, sin espacios; es su dominio SIP) <input name="slug" pattern="[a-z0-9][a-z0-9\-]{1,62}" required></label>
+      <label>Administrador: nombre <input name="admin_name" required></label>
+      <label>Administrador: extensión <input name="admin_ext" pattern="[0-9]{2,6}" value="100" required></label>
+      <label>Máx. extensiones <input name="max_extensions" type="number" min="0"></label>
+      <label>Máx. números <input name="max_numbers" type="number" min="0"></label>
+      <label>Máx. llamadas a la vez <input name="max_channels" type="number" min="0"></label>
+      <div class="row"><span class="spacer"></span><button class="primary">Crear cliente</button></div>
+    </form>
+    <div id="pfCreds" class="creds" hidden></div>
+    <p id="pfMsg" class="error"></p>
+    <table class="table"><thead><tr><th>Cliente</th><th>Extensiones</th><th>Números</th><th>Llamadas a la vez</th><th>Estado</th><th></th></tr></thead>
+      <tbody id="pfTenants"></tbody></table>
+  </section>
+
+  <section class="panel">
+    <div class="row"><h2>Consumo para facturar</h2><span class="spacer"></span>
+      <input id="pfMonth" type="month" style="width:auto">
+      <button id="pfCsv" class="soft-btn">Descargar Excel (CSV)</button></div>
+    <p class="muted small">Extensiones y números activos hoy y minutos hablados del mes (salientes, entrantes e internas), según el registro de llamadas de la centralita.</p>
+    <table class="table"><thead><tr><th>Cliente</th><th>Extensiones</th><th>Números</th><th>Min. salientes</th><th>Min. entrantes</th><th>Min. internas</th></tr></thead>
+      <tbody id="pfBilling"></tbody></table>
+  </section>
+</main>
+<script src="plataforma.js"></script>
+</body>
+</html>

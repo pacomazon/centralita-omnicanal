@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import plan
 from ..db import get_db
 from ..models import Agent, EmailAccount, Partner, PhoneNumber, Tenant, WhatsAppAccount
 from ..security import require_admin
@@ -22,6 +23,12 @@ class TenantIn(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str
     partner_id: int | None = None
+
+
+class PlanIn(BaseModel):
+    max_extensions: int | None = Field(default=None, ge=0, le=10_000)
+    max_numbers: int | None = Field(default=None, ge=0, le=10_000)
+    max_channels: int | None = Field(default=None, ge=0, le=10_000)
 
 
 class NumberIn(BaseModel):
@@ -93,8 +100,17 @@ def create_tenant(data: TenantIn, db: Session = Depends(get_db)):
 
 @router.get("/tenants")
 def list_tenants(db: Session = Depends(get_db)):
-    return [{"id": t.id, "slug": t.slug, "name": t.name, "active": t.active}
+    return [{"id": t.id, "slug": t.slug, "name": t.name, "active": t.active, "plan": plan.usage(db, t)}
             for t in db.scalars(select(Tenant).order_by(Tenant.id))]
+
+
+@router.put("/tenants/{tenant_id}/plan")
+def set_plan(tenant_id: int, data: PlanIn, db: Session = Depends(get_db)):
+    """Cupos del plan del cliente (vacío = sin límite). No borra nada si ya tiene más de lo nuevo."""
+    t = _tenant(db, tenant_id)
+    t.max_extensions, t.max_numbers, t.max_channels = data.max_extensions, data.max_numbers, data.max_channels
+    db.commit()
+    return {"id": t.id, "plan": plan.usage(db, t)}
 
 
 @router.post("/tenants/{tenant_id}/numbers", status_code=201)
@@ -152,3 +168,66 @@ def list_email(tenant_id: int, db: Session = Depends(get_db)):
     return [{"id": e.id, "address": e.address, "imap_host": e.imap_host, "smtp_host": e.smtp_host,
              "last_uid": e.last_uid, "last_error": e.last_error}
             for e in db.scalars(select(EmailAccount).where(EmailAccount.tenant_id == tenant_id))]
+
+
+# --------------------------------------------------------------------------- facturación
+
+def _month_range(month: str):
+    from datetime import datetime, timezone
+
+    try:
+        start = datetime.strptime(month, "%Y-%m").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise HTTPException(422, "Mes con formato AAAA-MM")
+    end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+    return start, end
+
+
+@router.get("/billing")
+def billing(month: str, format: str = "json", db: Session = Depends(get_db)):
+    """Consumo de cada cliente en un mes: plan, extensiones y números activos, y minutos por tipo."""
+    import csv
+    import io
+
+    from fastapi.responses import Response
+    from sqlalchemy import func
+
+    from ..models import CallRecord
+
+    start, end = _month_range(month)
+    rows = []
+    for t in db.scalars(select(Tenant).order_by(Tenant.id)):
+        u = plan.usage(db, t)
+        mins = {}
+        for kind in ("saliente", "entrante", "interna"):
+            q = select(func.count(CallRecord.id), func.coalesce(func.sum(CallRecord.billsec), 0)).where(
+                CallRecord.tenant_id == t.id, CallRecord.kind == kind,
+                CallRecord.started_at >= start, CallRecord.started_at < end)
+            n, secs = db.execute(q).one()
+            mins[kind] = {"llamadas": n, "minutos": round((secs or 0) / 60, 1)}
+        rows.append({"id": t.id, "cliente": t.name, "slug": t.slug, "activo": t.active,
+                     "extensiones": u["extensions"]["used"], "max_extensiones": u["extensions"]["max"],
+                     "numeros": u["numbers"]["used"], "max_numeros": u["numbers"]["max"],
+                     "llamadas_simultaneas": u["channels"]["max"], **{f"min_{k}": v["minutos"] for k, v in mins.items()},
+                     **{f"llamadas_{k}": v["llamadas"] for k, v in mins.items()}})
+    if format != "csv":
+        return {"month": month, "clientes": rows}
+    buf = io.StringIO()
+    if rows:
+        w = csv.DictWriter(buf, fieldnames=list(rows[0]), delimiter=";")
+        w.writeheader()
+        w.writerows(rows)
+    return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="consumo-{month}.csv"'})
+
+
+@router.patch("/tenants/{tenant_id}")
+def patch_tenant(tenant_id: int, data: dict, db: Session = Depends(get_db)):
+    """Activar o desactivar un cliente (desactivado: no entra en la consola ni pasa llamadas)."""
+    t = _tenant(db, tenant_id)
+    if "active" in data:
+        t.active = bool(data["active"])
+    if data.get("name"):
+        t.name = str(data["name"])[:200]
+    db.commit()
+    return {"id": t.id, "name": t.name, "active": t.active}
