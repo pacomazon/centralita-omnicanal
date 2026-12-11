@@ -23,4 +23,6 @@ RUN set -eux; \
     find directory/default dialplan/default dialplan/public sip_profiles/external -maxdepth 1 -name '*.xml' -exec rm -f {} +
 COPY overlay/ /etc/freeswitch/
 COPY entrypoint-centralita.sh /entrypoint-centralita.sh
+# El healthcheck de la imagen base usa la contraseña por defecto del event socket, que aquí se cambia.
+HEALTHCHECK --interval=15s --timeout=5s CMD fs_cli -p "$FS_EVENT_SOCKET_PASSWORD" -x status | grep -q "is ready" || exit 1
 ENTRYPOINT ["/entrypoint-centralita.sh"]
