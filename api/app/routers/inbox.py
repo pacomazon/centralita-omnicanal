@@ -61,7 +61,7 @@ def _conv_out(c: Conversation, last: Message | None, unread: int = 0) -> dict:
 
 def _msg_out(m: Message) -> dict:
     return {"id": m.id, "direction": m.direction, "body": m.body, "subject": m.subject,
-            "created_at": m.created_at}
+            "voicemail": bool(m.media and m.media.startswith("vm:")), "created_at": m.created_at}
 
 
 @router.get("/channels")

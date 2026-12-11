@@ -7,6 +7,8 @@ os.environ["WHATSAPP_APP_SECRET"] = ""
 os.environ["EMAIL_POLL_SECONDS"] = "0"
 os.environ["WAWEB_URL"] = "http://whatsapp-web:3000"
 os.environ["WAWEB_SECRET"] = "waweb-test"
+os.environ["VOZ_DIR"] = "./voz-test"
+os.environ["VOICEMAIL_POLL_SECONDS"] = "0"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

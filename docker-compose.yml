@@ -39,6 +39,11 @@ services:
       WAWEB_URL: http://whatsapp-web:3000
       WAWEB_SECRET: ${WAWEB_SECRET:?Falta WAWEB_SECRET}
       OUTBOUND_SIP_PROXY: 127.0.0.1:5060
+      # Dirección SIP que se muestra para configurar teléfonos IP de sobremesa (puerto 5070)
+      SIP_HOST: ${AGENTS_IP:-${PUBLIC_IP}}
+    volumes:
+      # Locuciones y mensajes del contestador, compartidos con FreeSWITCH (misma ruta)
+      - voz:/data/voz
     # Solo en local: FreeSWITCH (red del host) consulta aquí su configuración.
     ports:
       - "127.0.0.1:8000:8000"
@@ -86,6 +91,7 @@ services:
       CENTRALITA_API_URL: http://127.0.0.1:8000
     volumes:
       - grabaciones:/var/lib/freeswitch/recordings
+      - voz:/data/voz
 
   kamailio:
     image: ${IMAGE_REGISTRY-ghcr.io/pacomazon/}centralita-kamailio:${IMAGE_TAG:-main}
@@ -137,6 +143,7 @@ volumes:
   grabaciones:
   certificados-web:
   sesiones-whatsapp:
+  voz:
 
 networks:
   interna:

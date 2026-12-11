@@ -116,10 +116,12 @@ async function start() {
   setAvatar($("meAvatar"), s.agent.name, "me");
   $("meAvatar").title = $("who").textContent;
   $("openSettings").hidden = s.agent.role !== "admin";
+  $("navTel").hidden = s.agent.role !== "admin";
   $("login").hidden = true;
   $("app").hidden = false;
   loadConversations();
   startPhone();
+  if (typeof loadDirectory === "function") loadDirectory();
 }
 
 // ------------------------------------------------------------------ bandeja
@@ -185,6 +187,9 @@ async function openConversation(id) {
   $("tCall").hidden = !c.phone;
   $("tClose").hidden = conv.status === "closed";
   const writable = conv.channel === "whatsapp" || conv.channel === "email";
+  $("composerBody").placeholder = conv.channel === "whatsapp"
+    ? "Escribe un mensaje… (Intro para enviar, Mayús+Intro para otra línea)"
+    : "Escribe una respuesta… (Ctrl+Intro para enviar)";
   $("composer").hidden = !writable;
   $("voiceNote").hidden = writable;
   $("composerError").textContent = "";
@@ -202,13 +207,17 @@ async function loadMessages(scroll) {
   box.innerHTML = msgs.map((m) => {
     const call = conv.channel === "voice";
     const subj = m.subject && conv.channel === "email" ? `<div class="subj">${esc(m.subject)}</div>` : "";
-    if (call) return `<div class="msg call">${CH_ICON.voice}<span class="body">${esc(m.body)}</span><span class="time">${fmtTime(m.created_at)}</span></div>`;
+    if (call) return `<div class="msg call${m.voicemail ? " vm" : ""}">${CH_ICON.voice}<span class="body">${esc(m.body)}</span>` +
+      (m.voicemail ? `<button class="vm-play" data-vm="${m.id}" title="Escuchar">▶ Escuchar</button>` : "") +
+      `<span class="time">${fmtTime(m.created_at)}</span></div>`;
     return `<div class="msg ${m.direction}">${subj}<div class="body">${esc(m.body)}</div>` +
       `<div class="time">${fmtTime(m.created_at)}</div></div>`;
   }).join("");
   const lastSubject = [...msgs].reverse().find((m) => m.subject)?.subject;
   $("composerSubject").textContent = conv.channel === "email" && lastSubject
     ? `Asunto: ${/^re:/i.test(lastSubject) ? lastSubject : "Re: " + lastSubject}` : "";
+  box.querySelectorAll(".vm-play").forEach((b) => b.addEventListener("click", () =>
+    playAuthed(`/voicemail/${b.dataset.vm}`, b)));
   if (scroll || atBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -235,7 +244,13 @@ $("composerBody").addEventListener("input", (e) => {
   e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
 });
 $("composerBody").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("composer").requestSubmit();
+  if (e.key !== "Enter" || e.isComposing) return;
+  // WhatsApp: Intro envía y Mayús+Intro hace salto de línea. Correo: Ctrl+Intro envía.
+  const wa = state.current?.channel === "whatsapp";
+  if ((wa && !e.shiftKey) || e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    $("composer").requestSubmit();
+  }
 });
 
 $("tClose").addEventListener("click", async () => {
@@ -358,7 +373,7 @@ function dial(number) {
   const domain = state.session.sip.domain;
   const rtc = state.ua.call(`sip:${number}@${domain}`, callOptions());
   beginCall(rtc, "out", number);
-  showCall(`Llamando a ${number}`, "Marcando…", false);
+  showCall(`Llamando a ${labelFor(number)}`, "Marcando…", false);
 }
 
 function onIncoming(rtc) {
@@ -431,6 +446,7 @@ async function endCall(status, cause) {
   state.call = null;
   $("callBtn").disabled = false;
   setTimeout(() => { if (!state.call) $("callPanel").hidden = true; }, 2500);
+  if (isExtension(call.number)) return;  // las llamadas internas no van a la bandeja
   try {
     await api("/calls", {
       method: "POST",

@@ -53,6 +53,9 @@ class Agent(Base):
     sip_password: Mapped[str] = mapped_column(String(64), default=lambda: secrets.token_urlsafe(16))
     # agent | admin (el admin configura los canales de su empresa desde la consola)
     role: Mapped[str] = mapped_column(String(10), default="agent", server_default="agent")
+    # Desvío de la extensión: none | always (siempre) | noanswer (si no contesta)
+    forward_mode: Mapped[str] = mapped_column(String(10), default="none", server_default="none")
+    forward_number: Mapped[str | None] = mapped_column(String(20))
     active: Mapped[bool] = mapped_column(default=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="agents")
@@ -129,6 +132,8 @@ class Contact(Base):
     name: Mapped[str | None] = mapped_column(String(200))
     phone: Mapped[str | None] = mapped_column(String(20))
     email: Mapped[str | None] = mapped_column(String(255))
+    company: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
 
@@ -154,6 +159,7 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(String(255), unique=True)  # id del mensaje en el canal
     subject: Mapped[str | None] = mapped_column(String(500))  # solo correo
+    media: Mapped[str | None] = mapped_column(String(300))  # p. ej. mensaje de voz: "vm:<fichero>"
     created_at: Mapped[datetime] = mapped_column(default=_now)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
@@ -167,4 +173,26 @@ class WhatsAppWebSession(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
     status: Mapped[str] = mapped_column(String(20), default="none")  # none | qr | connected | logged_out ...
     phone: Mapped[str | None] = mapped_column(String(20))
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
+
+
+class PhoneSettings(Base):
+    """Panel de telefonía de un cliente: horario, locuciones, contestador y desvíos."""
+
+    __tablename__ = "phone_settings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), unique=True)
+    hours_enabled: Mapped[bool] = mapped_column(default=False)
+    # {"0": [["09:00","14:00"],["16:00","19:00"]], ...} con 0 = lunes
+    hours: Mapped[str] = mapped_column(Text, default="{}")
+    timezone: Mapped[str] = mapped_column(String(50), default="Europe/Madrid")
+    ring_seconds: Mapped[int] = mapped_column(default=25)
+    # Qué hacer si nadie contesta / fuera de horario: voicemail | forward | hangup
+    noanswer_action: Mapped[str] = mapped_column(String(10), default="voicemail")
+    noanswer_number: Mapped[str | None] = mapped_column(String(20))
+    closed_action: Mapped[str] = mapped_column(String(10), default="voicemail")
+    closed_number: Mapped[str | None] = mapped_column(String(20))
+    # Desvío de todas las llamadas entrantes
+    forward_all: Mapped[bool] = mapped_column(default=False)
+    forward_all_number: Mapped[str | None] = mapped_column(String(20))
     updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)

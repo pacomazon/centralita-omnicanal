@@ -108,6 +108,22 @@ bloquear números que usan clientes no oficiales. Sirve para pruebas y clientes 
 vía buena es la Cloud API de Meta (`/admin/tenants/{id}/whatsapp`). Si un cliente tiene las dos, se usa el QR
 mientras esté conectado.
 
+## Contactos y telefonía
+
+- **Contactos** (menú lateral): agenda compartida de la empresa. Importa `.vcf` (Android, iPhone/iCloud, Google
+  Contactos) o `.csv` (Google, Outlook, Excel); une por teléfono o correo sin duplicar. Desde cada ficha: llamar,
+  WhatsApp o correo.
+- **Telefonía** (solo administradores): desvío de todas las llamadas, qué hacer si nadie contesta (contestador,
+  desvío o colgar), horario de atención por días con dos tramos, locuciones (bienvenida, fuera de horario, saludo
+  del contestador; se suben en cualquier formato o se graban con el micrófono y el navegador las pasa a WAV 8 kHz),
+  extensiones con desvío propio y números de Netelip con su destino.
+- **Contestador**: FreeSWITCH graba en el volumen `voz` (`/data/voz/<cliente>/buzon`) y la API pasa cada mensaje a la
+  bandeja del contacto, con botón para escucharlo.
+- **Llamadas internas**: se marca la extensión (o se pulsa en la lista «Extensiones» del teléfono).
+- **Teléfonos IP de sobremesa** (Yealink, Grandstream, Fanvil…): en Telefonía › Extensiones › «Teléfono IP» salen los
+  datos. Registrar/dominio = identificador del cliente (p. ej. `demo`), proxy de salida = `SIP_HOST:5070` (por defecto
+  `AGENTS_IP`), usuario = extensión, contraseña = la de la consola.
+
 ## Estado
 
 Hecho en este esqueleto:

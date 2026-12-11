@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     waweb_url: str = ""
     # Secreto compartido entre la API y el conector (cabecera X-Waweb-Secret).
     waweb_secret: str = ""
+    # Carpeta compartida con FreeSWITCH: locuciones y mensajes del contestador (misma ruta en ambos).
+    voz_dir: str = "/data/voz"
+    # Dirección y puerto SIP (perfil de agentes de FreeSWITCH) para configurar teléfonos IP de sobremesa.
+    sip_host: str = ""
+    sip_port: int = 5070
+    # Cada cuántos segundos se buscan mensajes de voz nuevos (0 = desactivado).
+    voicemail_poll_seconds: int = 10
 
 
 @lru_cache

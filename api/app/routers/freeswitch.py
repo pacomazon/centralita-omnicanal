@@ -14,8 +14,10 @@ saber cuándo recargar las cuentas y para informar del estado del registro.
 """
 
 import hashlib
+import json
 import re
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import quoteattr
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -25,7 +27,8 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Agent, NetelipTrunk, PhoneNumber, Tenant
+from .. import voz
+from ..models import Agent, NetelipTrunk, PhoneNumber, PhoneSettings, Tenant
 
 router = APIRouter(prefix="/freeswitch", tags=["freeswitch"])
 
@@ -122,6 +125,86 @@ def gateways_version(db: Session) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+def phone_settings(db: Session, tenant: Tenant) -> PhoneSettings:
+    ps = db.scalar(select(PhoneSettings).where(PhoneSettings.tenant_id == tenant.id))
+    return ps or PhoneSettings(tenant_id=tenant.id, hours_enabled=False, hours="{}", timezone="Europe/Madrid",
+                               ring_seconds=25, noanswer_action="voicemail", closed_action="voicemail",
+                               forward_all=False)
+
+
+def is_open(ps: PhoneSettings, now: datetime | None = None) -> bool:
+    """¿Está la empresa dentro de su horario? Sin horario activado, siempre abierta."""
+    if not ps.hours_enabled:
+        return True
+    try:
+        tz = ZoneInfo(ps.timezone or "Europe/Madrid")
+        days = json.loads(ps.hours or "{}")
+    except Exception:
+        return True
+    local = (now or datetime.now(timezone.utc)).astimezone(tz)
+    hhmm = local.strftime("%H:%M")
+    return any(start <= hhmm < end for start, end in days.get(str(local.weekday()), []))
+
+
+def external_actions(db: Session, tenant: Tenant, destination: str) -> list[tuple[str, str]] | None:
+    """Acciones para sacar una llamada a la red (número externo) por la cuenta de Netelip del cliente."""
+    caller = db.scalar(select(PhoneNumber).where(PhoneNumber.tenant_id == tenant.id).order_by(PhoneNumber.id))
+    target = normalize_number(destination)
+    if not target:
+        return None
+    trunk = db.scalar(select(NetelipTrunk).where(NetelipTrunk.tenant_id == tenant.id,
+                                                 NetelipTrunk.active.is_(True)))
+    if trunk is not None:
+        actions = []
+        cid = trunk.caller_id or (caller.e164 if caller else None)
+        if cid:
+            actions.append(("set", f"effective_caller_id_number={netelip_format(cid)}"))
+        actions.append(("bridge", f"sofia/gateway/{trunk.gateway}/{netelip_format(target)}"))
+        return actions
+    if caller is None:
+        return None
+    proxy = get_settings().outbound_sip_proxy
+    return [("set", f"effective_caller_id_number={caller.e164}"),
+            ("bridge", f"sofia/external/{target}@{proxy}")]
+
+
+def voicemail_actions(tenant: Tenant) -> list[tuple[str, str]]:
+    """Contestador: saludo (si hay locución), pitido y grabación de hasta 2 minutos."""
+    folder = voz.voicemail_dir(tenant.slug)
+    acts = [("answer", ""), ("set", "playback_terminators=#")]
+    greeting = voz.prompt_if_exists(tenant.slug, "contestador")
+    acts.append(("playback", greeting) if greeting else ("sleep", "500"))
+    acts += [("playback", "tone_stream://%(500,0,800)"),
+             ("record", f"{folder}/${{strftime(%Y%m%d-%H%M%S)}}_${{caller_id_number}}.wav 120 200 5"),
+             ("hangup", "")]
+    return acts
+
+
+def fallback_actions(db: Session, tenant: Tenant, action: str, number: str | None) -> list[tuple[str, str]]:
+    if action == "forward" and number:
+        ext = external_actions(db, tenant, number)
+        if ext:
+            return ext + [("hangup", "NO_ANSWER")]
+    if action == "voicemail":
+        return voicemail_actions(tenant)
+    return [("hangup", "NO_ANSWER")]
+
+
+def extension_actions(db: Session, tenant: Tenant, agent: Agent, timeout: int,
+                      fallback: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]:
+    """Llamar a una extensión respetando su desvío."""
+    if agent.forward_mode == "always" and agent.forward_number:
+        ext = external_actions(db, tenant, agent.forward_number)
+        if ext:
+            return ext
+    acts = [("set", f"call_timeout={timeout}"), ("bridge", f"user/{agent.extension}@{tenant.slug}")]
+    if agent.forward_mode == "noanswer" and agent.forward_number:
+        ext = external_actions(db, tenant, agent.forward_number)
+        if ext:
+            return acts + ext
+    return acts + (fallback or [])
+
+
 def inbound(db: Session, destination: str) -> str:
     if destination.startswith("gw-"):  # entra por la cuenta de Netelip registrada de un cliente
         tenant = db.scalar(select(Tenant).where(Tenant.slug == destination[3:]))
@@ -134,25 +217,49 @@ def inbound(db: Session, destination: str) -> str:
     if number is None:
         return _dialplan("public", [("respond", "404")])
     tenant = db.get(Tenant, number.tenant_id)
-    if number.destination.startswith("ext:"):
-        agents = list(db.scalars(select(Agent).where(Agent.tenant_id == tenant.id,
-                                                     Agent.extension == number.destination[4:],
-                                                     Agent.active.is_(True))))
-    else:
-        agents = list(db.scalars(select(Agent).where(Agent.tenant_id == tenant.id,
-                                                     Agent.active.is_(True)).order_by(Agent.extension)))
-    if not tenant.active or not agents:
+    if not tenant.active:
         return _dialplan("public", [("respond", "480")])
-    return _dialplan("public", [
-        ("set", f"domain_name={tenant.slug}"),
-        ("set", f"tenant_id={tenant.id}"),
-        ("set", "call_timeout=30"),
-        ("set", "hangup_after_bridge=true"),
-        ("answer", ""),
-        ("bridge", _agents_dial_string(tenant, agents)),
-        # Si nadie contesta: buzón de voz (pendiente) o cuelgue.
-        ("hangup", "NO_ANSWER"),
-    ])
+    ps = phone_settings(db, tenant)
+    head = [("set", f"domain_name={tenant.slug}"), ("set", f"tenant_id={tenant.id}"),
+            ("set", "hangup_after_bridge=true"), ("set", "continue_on_fail=true")]
+
+    if ps.forward_all and ps.forward_all_number:  # desvío de todas las llamadas
+        ext = external_actions(db, tenant, ps.forward_all_number)
+        if ext:
+            return _dialplan("public", head + ext + [("hangup", "")])
+
+    if not is_open(ps):  # fuera de horario
+        acts = head + [("answer", "")]
+        closed = voz.prompt_if_exists(tenant.slug, "fuera_horario")
+        if closed:
+            acts.append(("playback", closed))
+        if ps.closed_action == "voicemail" and closed:  # el aviso ya se ha dado: directo al pitido
+            acts += [a for a in voicemail_actions(tenant) if a[0] != "playback" or a[1].startswith("tone")]
+        else:
+            acts += fallback_actions(db, tenant, ps.closed_action, ps.closed_number)
+        return _dialplan("public", acts)
+
+    timeout = max(5, min(ps.ring_seconds or 25, 120))
+    fallback = fallback_actions(db, tenant, ps.noanswer_action, ps.noanswer_number)
+    acts = head + [("answer", "")]
+    welcome = voz.prompt_if_exists(tenant.slug, "bienvenida")
+    if welcome:
+        acts.append(("playback", welcome))
+
+    if number.destination.startswith("ext:"):
+        agent = db.scalar(select(Agent).where(Agent.tenant_id == tenant.id,
+                                              Agent.extension == number.destination[4:],
+                                              Agent.active.is_(True)))
+        if agent is None:
+            return _dialplan("public", acts + fallback)
+        return _dialplan("public", acts + extension_actions(db, tenant, agent, timeout, fallback))
+
+    agents = list(db.scalars(select(Agent).where(Agent.tenant_id == tenant.id, Agent.active.is_(True),
+                                                 Agent.forward_mode != "always").order_by(Agent.extension)))
+    if not agents:
+        return _dialplan("public", acts + fallback)
+    return _dialplan("public", acts + [("set", f"call_timeout={timeout}"),
+                                       ("bridge", _agents_dial_string(tenant, agents))] + fallback)
 
 
 def outbound(db: Session, context: str, destination: str) -> str:
@@ -160,32 +267,18 @@ def outbound(db: Session, context: str, destination: str) -> str:
     if tenant is None:
         # Nunca devolver "not found" aquí: FreeSWITCH caería en su plan de marcación estático.
         return _dialplan(context or "desconocido", [("respond", "403")])
+    head = [("set", f"tenant_id={tenant.id}"), ("set", "hangup_after_bridge=true"),
+            ("set", "continue_on_fail=true")]
     if re.fullmatch(r"[0-9]{2,6}", destination):  # extensión interna
         agent = db.scalar(select(Agent).where(Agent.tenant_id == tenant.id, Agent.extension == destination,
                                               Agent.active.is_(True)))
         if agent is None:
             return _dialplan(context, [("respond", "404")])
-        return _dialplan(context, [("bridge", f"user/{agent.extension}@{tenant.slug}")])
-    caller = db.scalar(select(PhoneNumber).where(PhoneNumber.tenant_id == tenant.id).order_by(PhoneNumber.id))
-    target = normalize_number(destination)
-    trunk = db.scalar(select(NetelipTrunk).where(NetelipTrunk.tenant_id == tenant.id,
-                                                 NetelipTrunk.active.is_(True)))
-    if trunk is not None:  # sale por la cuenta de Netelip del cliente
-        actions = [("set", f"tenant_id={tenant.id}"), ("set", "hangup_after_bridge=true")]
-        cid = trunk.caller_id or (caller.e164 if caller else None)
-        if cid:
-            actions.insert(0, ("set", f"effective_caller_id_number={netelip_format(cid)}"))
-        actions.append(("bridge", f"sofia/gateway/{trunk.gateway}/{netelip_format(target)}"))
-        return _dialplan(context, actions)
-    if caller is None:
+        return _dialplan(context, head + extension_actions(db, tenant, agent, 30))
+    ext = external_actions(db, tenant, destination)
+    if ext is None:
         return _dialplan(context, [("respond", "403")])
-    proxy = get_settings().outbound_sip_proxy
-    return _dialplan(context, [
-        ("set", f"effective_caller_id_number={caller.e164}"),
-        ("set", f"tenant_id={tenant.id}"),
-        ("set", "hangup_after_bridge=true"),
-        ("bridge", f"sofia/external/{target}@{proxy}"),
-    ])
+    return _dialplan(context, head + ext)
 
 
 @router.post("/xml")

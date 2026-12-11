@@ -5,3 +5,4 @@ __pycache__/
 api/test.db
 web/public/vendor/
 web/public/fonts/
+api/voz-test/
